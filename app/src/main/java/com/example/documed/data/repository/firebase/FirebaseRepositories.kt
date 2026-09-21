@@ -1,0 +1,298 @@
+package com.example.documed.data.repository.firebase
+
+import com.example.documed.data.remote.dto.*
+import com.example.documed.domain.model.*
+import com.example.documed.domain.repository.*
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class FirebaseAuthRepository @Inject constructor(
+    private val auth: FirebaseAuth,
+    private val firestore: FirebaseFirestore
+) : AuthRepository {
+
+    override val currentUserId: String?
+        get() = auth.currentUser?.uid
+
+    override fun observeAuthState(): Flow<Boolean> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { authState ->
+            trySend(authState.currentUser != null)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
+
+    override suspend fun getCurrentTenant(): Result<Tenant?> {
+        val uid = currentUserId ?: return Result.success(null)
+        return try {
+            val snapshot = firestore.collection("tenants")
+                .whereEqualTo("ownerId", uid)
+                .limit(1)
+                .get()
+                .await()
+            val tenantDto = snapshot.documents.firstOrNull()?.toObject(TenantDto::class.java)
+            Result.success(tenantDto?.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun login(email: String, password: String): Result<Tenant> {
+        return try {
+            auth.signInWithEmailAndPassword(email, password).await()
+            val tenantRes = getCurrentTenant().getOrThrow()
+                ?: throw IllegalStateException("No tenant associated with user")
+            Result.success(tenantRes)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun register(email: String, password: String, businessName: String, category: String): Result<Tenant> {
+        return try {
+            val authResult = auth.createUserWithEmailAndPassword(email, password).await()
+            val uid = authResult.user?.uid ?: throw IllegalStateException("User ID null")
+            val tenantRef = firestore.collection("tenants").document()
+            val tenant = Tenant(
+                tenantId = tenantRef.id,
+                ownerId = uid,
+                businessName = businessName,
+                businessCategory = BusinessCategory.fromId(category),
+                subscriptionStatus = "trial"
+            )
+            val dto = TenantDto.fromDomain(tenant)
+            tenantRef.set(dto).await()
+            Result.success(tenant)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun logout() {
+        auth.signOut()
+    }
+}
+
+@Singleton
+class FirebaseClientRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : ClientRepository {
+
+    override fun getClients(tenantId: String): Flow<List<Client>> = callbackFlow {
+        if (tenantId.isEmpty()) {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("clients")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val clients = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(ClientDto::class.java)?.toDomain()
+                } ?: emptyList()
+                trySend(clients)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun getClientById(tenantId: String, clientId: String): Result<Client?> {
+        return try {
+            val doc = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .get()
+                .await()
+            Result.success(doc.toObject(ClientDto::class.java)?.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun saveClient(tenantId: String, client: Client): Result<String> {
+        return try {
+            val collection = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+            val docRef = if (client.clientId.isEmpty()) collection.document() else collection.document(client.clientId)
+            val updatedClient = client.copy(clientId = docRef.id)
+            docRef.set(ClientDto.fromDomain(updatedClient)).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun deleteClient(tenantId: String, clientId: String): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
+class FirebaseEvolutionRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : EvolutionRepository {
+
+    override fun getEvolutions(tenantId: String, clientId: String): Flow<List<Evolution>> = callbackFlow {
+        if (tenantId.isEmpty() || clientId.isEmpty()) {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("clients")
+            .document(clientId)
+            .collection("evolutions")
+            .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val evos = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(EvolutionDto::class.java)?.toDomain()
+                } ?: emptyList()
+                trySend(evos)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun addEvolution(tenantId: String, clientId: String, evolution: Evolution): Result<String> {
+        return try {
+            val docRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .collection("evolutions")
+                .document()
+            val updated = evolution.copy(evolutionId = docRef.id)
+            docRef.set(EvolutionDto.fromDomain(updated)).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
+class FirebasePaymentRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : PaymentRepository {
+
+    override fun getPayments(tenantId: String): Flow<List<Payment>> = callbackFlow {
+        if (tenantId.isEmpty()) {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("payments")
+            .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val payments = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(PaymentDto::class.java)?.toDomain()
+                } ?: emptyList()
+                trySend(payments)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun addPayment(tenantId: String, payment: Payment): Result<String> {
+        return try {
+            val docRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("payments")
+                .document()
+            val updated = payment.copy(paymentId = docRef.id)
+            docRef.set(PaymentDto.fromDomain(updated)).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
+class FirebaseAppointmentRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : AppointmentRepository {
+
+    override fun getAppointments(tenantId: String): Flow<List<Appointment>> = callbackFlow {
+        if (tenantId.isEmpty()) {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("appointments")
+            .orderBy("dateTime", com.google.firebase.firestore.Query.Direction.ASCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val apps = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(AppointmentDto::class.java)?.toDomain()
+                } ?: emptyList()
+                trySend(apps)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun saveAppointment(tenantId: String, appointment: Appointment): Result<String> {
+        return try {
+            val collection = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("appointments")
+            val docRef = if (appointment.appointmentId.isEmpty()) collection.document() else collection.document(appointment.appointmentId)
+            val updated = appointment.copy(appointmentId = docRef.id)
+            docRef.set(AppointmentDto.fromDomain(updated)).await()
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateStatus(tenantId: String, appointmentId: String, status: String): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("appointments")
+                .document(appointmentId)
+                .update("status", status)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}

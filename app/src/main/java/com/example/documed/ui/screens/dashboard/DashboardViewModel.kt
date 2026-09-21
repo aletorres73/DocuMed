@@ -1,0 +1,64 @@
+package com.example.documed.ui.screens.dashboard
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.documed.data.dictionary.TermDictionaryProvider
+import com.example.documed.domain.model.*
+import com.example.documed.domain.repository.*
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import javax.inject.Inject
+
+data class DashboardUiState(
+    val tenant: Tenant? = null,
+    val dictionary: TermDictionary = TermDictionary("Cliente", "Clientes", "Ficha", "Motivo", "Nuevo Cliente"),
+    val totalClients: Int = 0,
+    val todayAppointmentsCount: Int = 0,
+    val totalPendingBalance: Double = 0.0,
+    val totalRevenueMonth: Double = 0.0,
+    val recentAppointments: List<Appointment> = emptyList(),
+    val clientsWithAlerts: List<Client> = emptyList()
+)
+
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val clientRepository: ClientRepository,
+    private val appointmentRepository: AppointmentRepository,
+    private val paymentRepository: PaymentRepository,
+    private val dictionaryProvider: TermDictionaryProvider
+) : ViewModel() {
+
+    val uiState: StateFlow<DashboardUiState> = flow {
+        val tenant = authRepository.getCurrentTenant().getOrNull() ?: Tenant("demo", "owner", "Demo", BusinessCategory.PODIATRY)
+        val dictionary = dictionaryProvider.getDictionary(tenant.businessCategory)
+
+        combine(
+            clientRepository.getClients(tenant.tenantId),
+            appointmentRepository.getAppointments(tenant.tenantId),
+            paymentRepository.getPayments(tenant.tenantId)
+        ) { clients, appointments, payments ->
+            val pendingBalance = clients.sumOf { it.balance }
+            val monthlyRevenue = payments.sumOf { it.amount }
+            val todayAppointments = appointments.filter { it.status == "scheduled" }
+            val alertClients = clients.filter { it.alerts.isNotEmpty() }
+
+            DashboardUiState(
+                tenant = tenant,
+                dictionary = dictionary,
+                totalClients = clients.size,
+                todayAppointmentsCount = todayAppointments.size,
+                totalPendingBalance = pendingBalance,
+                totalRevenueMonth = monthlyRevenue,
+                recentAppointments = appointments.take(5),
+                clientsWithAlerts = alertClients
+            )
+        }.collect { state ->
+            emit(state)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DashboardUiState()
+    )
+}
