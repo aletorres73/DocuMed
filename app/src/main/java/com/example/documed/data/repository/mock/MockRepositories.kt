@@ -27,6 +27,8 @@ class MockAuthRepository @Inject constructor() : AuthRepository {
 
     override fun observeAuthState(): Flow<Boolean> = _isLoggedIn.asStateFlow()
 
+    override fun observeCurrentTenant(): Flow<Tenant?> = _currentTenant.asStateFlow()
+
     override suspend fun getCurrentTenant(): Result<Tenant?> = Result.success(_currentTenant.value)
 
     override suspend fun login(email: String, password: String): Result<Tenant> {
@@ -47,6 +49,13 @@ class MockAuthRepository @Inject constructor() : AuthRepository {
         )
         _currentTenant.value = newTenant
         return Result.success(newTenant)
+    }
+
+    override suspend fun updateBusinessCategory(category: BusinessCategory): Result<Tenant> {
+        val current = _currentTenant.value ?: return Result.failure(Exception("No active tenant"))
+        val updated = current.copy(businessCategory = category)
+        _currentTenant.value = updated
+        return Result.success(updated)
     }
 
     override suspend fun logout() {

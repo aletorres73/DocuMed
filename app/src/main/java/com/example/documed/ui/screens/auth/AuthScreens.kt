@@ -1,20 +1,34 @@
 package com.example.documed.ui.screens.auth
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Business
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.BusinessCategory
+
+fun getCategoryIcon(category: BusinessCategory): ImageVector {
+    return when (category) {
+        BusinessCategory.PODIATRY -> Icons.Default.DirectionsWalk
+        BusinessCategory.AESTHETICS -> Icons.Default.Face
+        BusinessCategory.FITNESS -> Icons.Default.FitnessCenter
+        BusinessCategory.TATTOO -> Icons.Default.ColorLens
+        BusinessCategory.VET -> Icons.Default.Pets
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,35 +40,35 @@ fun LoginScreen(
     var email by remember { mutableStateOf("demo@documed.com") }
     var password by remember { mutableStateOf("123456") }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("DocuMed - SaaS Multi-rubro", fontWeight = FontWeight.Bold) }
-            )
-        }
-    ) { padding ->
+    Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(32.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Icon(
+                imageVector = Icons.Default.LocalHospital,
+                contentDescription = null,
+                modifier = Modifier.size(72.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Iniciar Sesión",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
+                text = "DocuMed",
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Gestor CRM y Evolutivo para Profesionales",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "Tu negocio, organizado.",
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(48.dp))
 
             OutlinedTextField(
                 value = email,
@@ -62,7 +76,8 @@ fun LoginScreen(
                 label = { Text("Correo Electrónico") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -74,25 +89,29 @@ fun LoginScreen(
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             Button(
                 onClick = { viewModel.login(email, password, onLoginSuccess) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
+                    .height(56.dp),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Text("Ingresar Demo", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Ingresar", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             TextButton(onClick = onNavigateToRegister) {
-                Text("¿No tienes cuenta? Registra tu negocio aquí")
+                Text(
+                    text = "¿No tienes cuenta? Registra tu negocio aquí",
+                    color = MaterialTheme.colorScheme.secondary
+                )
             }
         }
     }
@@ -108,12 +127,17 @@ fun RegisterScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var businessName by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf(BusinessCategory.PODIATRY) }
+    var selectedCategory by remember { mutableStateOf<BusinessCategory?>(null) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Registro de Tenant") }
+                title = { Text("Registrar Negocio") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateToLogin) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                    }
+                }
             )
         }
     ) { padding ->
@@ -121,47 +145,61 @@ fun RegisterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 24.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Spacer(modifier = Modifier.height(8.dp))
+            
             Text(
-                text = "Registrar tu Negocio",
+                text = "Configuración Inicial",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Elige tu rubro para adaptar el vocabulario y las herramientas a tu medida.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Grid para Business Categories
+            val categories = BusinessCategory.entries.chunked(2)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                categories.forEach { rowCategories ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        rowCategories.forEach { category ->
+                            CategorySelectionCard(
+                                category = category,
+                                isSelected = selectedCategory == category,
+                                onClick = { selectedCategory = category },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        // Fill empty space if odd number
+                        if (rowCategories.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            
             OutlinedTextField(
                 value = businessName,
                 onValueChange = { businessName = it },
                 label = { Text("Nombre de la Clínica / Estudio") },
                 leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text("Rubro / Categoría:", fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(8.dp))
-
-            BusinessCategory.entries.forEach { category ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                ) {
-                    RadioButton(
-                        selected = selectedCategory == category,
-                        onClick = { selectedCategory = category }
-                    )
-                    Text(text = category.displayName)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = email,
@@ -169,10 +207,9 @@ fun RegisterScreen(
                 label = { Text("Correo Electrónico") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = password,
@@ -181,28 +218,69 @@ fun RegisterScreen(
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    viewModel.register(email, password, businessName, selectedCategory.id, onRegisterSuccess)
+                    if (selectedCategory != null && businessName.isNotBlank() && email.isNotBlank() && password.isNotBlank()) {
+                        viewModel.register(email, password, businessName, selectedCategory!!.id, onRegisterSuccess)
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp)
+                    .height(56.dp),
+                shape = RoundedCornerShape(12.dp),
+                enabled = selectedCategory != null
             ) {
-                Text("Crear Cuenta", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Crear Cuenta", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
 
-            TextButton(onClick = onNavigateToLogin) {
-                Text("¿Ya tienes cuenta? Iniciar Sesión")
-            }
+@Composable
+fun CategorySelectionCard(
+    category: BusinessCategory,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        modifier = modifier
+            .height(100.dp)
+            .clickable { onClick() }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = getCategoryIcon(category),
+                contentDescription = category.displayName,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(32.dp)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = category.displayName,
+                fontSize = 14.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }

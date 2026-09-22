@@ -8,6 +8,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,6 +28,23 @@ class FirebaseAuthRepository @Inject constructor(
         }
         auth.addAuthStateListener(listener)
         awaitClose { auth.removeAuthStateListener(listener) }
+    }
+
+    override fun observeCurrentTenant(): Flow<Tenant?> = flow {
+        val tenantResult = getCurrentTenant().getOrNull()
+        emit(tenantResult)
+    }
+
+    override suspend fun updateBusinessCategory(category: BusinessCategory): Result<Tenant> {
+        val tenant = getCurrentTenant().getOrNull() ?: return Result.failure(Exception("Tenant not found"))
+        val updated = tenant.copy(businessCategory = category)
+        return try {
+            val dto = TenantDto.fromDomain(updated)
+            firestore.collection("tenants").document(updated.tenantId).set(dto).await()
+            Result.success(updated)
+        } catch(e: Exception) {
+            Result.failure(e)
+        }
     }
 
     override suspend fun getCurrentTenant(): Result<Tenant?> {

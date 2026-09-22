@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.example.documed.ui.screens.dashboard
 
 import androidx.lifecycle.ViewModel
@@ -29,8 +31,8 @@ class DashboardViewModel @Inject constructor(
     private val dictionaryProvider: TermDictionaryProvider
 ) : ViewModel() {
 
-    val uiState: StateFlow<DashboardUiState> = flow {
-        val tenant = authRepository.getCurrentTenant().getOrNull() ?: Tenant("demo", "owner", "Demo", BusinessCategory.PODIATRY)
+    val uiState: StateFlow<DashboardUiState> = authRepository.observeCurrentTenant().flatMapLatest { currentTenant ->
+        val tenant = currentTenant ?: Tenant("demo", "owner", "Demo", BusinessCategory.PODIATRY)
         val dictionary = dictionaryProvider.getDictionary(tenant.businessCategory)
 
         combine(
@@ -53,8 +55,6 @@ class DashboardViewModel @Inject constructor(
                 recentAppointments = appointments.take(5),
                 clientsWithAlerts = alertClients
             )
-        }.collect { state ->
-            emit(state)
         }
     }.stateIn(
         scope = viewModelScope,

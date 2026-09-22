@@ -13,6 +13,15 @@ import com.example.documed.ui.screens.clients.*
 import com.example.documed.ui.screens.dashboard.*
 import com.example.documed.ui.screens.evolutions.*
 import com.example.documed.ui.screens.payments.*
+import com.example.documed.ui.screens.profile.ProfileScreen
+import com.example.documed.ui.screens.profile.ProfileViewModel
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.foundation.layout.padding
 
 @Composable
 fun AppNavigation(
@@ -22,12 +31,94 @@ fun AppNavigation(
     clientViewModel: ClientViewModel = hiltViewModel(),
     evolutionViewModel: EvolutionViewModel = hiltViewModel(),
     paymentViewModel: PaymentViewModel = hiltViewModel(),
-    appointmentViewModel: AppointmentViewModel = hiltViewModel()
+    appointmentViewModel: AppointmentViewModel = hiltViewModel(),
+    profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
-    NavHost(
-        navController = navController,
-        startDestination = NavRoutes.Dashboard.route
-    ) {
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+
+    // Routes that should show the bottom bar
+    val bottomBarRoutes = listOf(
+        NavRoutes.Dashboard.route,
+        NavRoutes.AppointmentList.route,
+        NavRoutes.ClientList.route,
+        NavRoutes.PaymentList.route,
+        NavRoutes.Profile.route
+    )
+
+    Scaffold(
+        bottomBar = {
+            if (currentRoute in bottomBarRoutes) {
+                NavigationBar {
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Filled.Home, contentDescription = "Dashboard") },
+                        label = { Text("Inicio") },
+                        selected = currentRoute == NavRoutes.Dashboard.route,
+                        onClick = {
+                            navController.navigate(NavRoutes.Dashboard.route) {
+                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Filled.DateRange, contentDescription = "Turnos") },
+                        label = { Text("Turnos") },
+                        selected = currentRoute == NavRoutes.AppointmentList.route,
+                        onClick = {
+                            navController.navigate(NavRoutes.AppointmentList.route) {
+                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Filled.Person, contentDescription = "Clientes") },
+                        label = { Text("Clientes") },
+                        selected = currentRoute == NavRoutes.ClientList.route,
+                        onClick = {
+                            navController.navigate(NavRoutes.ClientList.route) {
+                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = "Pagos") },
+                        label = { Text("Pagos") },
+                        selected = currentRoute == NavRoutes.PaymentList.route,
+                        onClick = {
+                            navController.navigate(NavRoutes.PaymentList.route) {
+                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                    NavigationBarItem(
+                        icon = { Icon(Icons.Filled.Settings, contentDescription = "Perfil") },
+                        label = { Text("Perfil") },
+                        selected = currentRoute == NavRoutes.Profile.route,
+                        onClick = {
+                            navController.navigate(NavRoutes.Profile.route) {
+                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    ) { paddingValues ->
+        NavHost(
+            navController = navController,
+            startDestination = NavRoutes.Dashboard.route,
+            modifier = Modifier.padding(paddingValues)
+        ) {
         composable(NavRoutes.Login.route) {
             LoginScreen(
                 viewModel = authViewModel,
@@ -59,7 +150,6 @@ fun AppNavigation(
         composable(NavRoutes.Dashboard.route) {
             DashboardScreen(
                 dashboardViewModel = dashboardViewModel,
-                authViewModel = authViewModel,
                 onNavigateToClients = { navController.navigate(NavRoutes.ClientList.route) },
                 onNavigateToNewClient = { navController.navigate(NavRoutes.ClientForm.createRoute()) },
                 onNavigateToAppointments = { navController.navigate(NavRoutes.AppointmentList.route) },
@@ -88,8 +178,13 @@ fun AppNavigation(
             )
         }
 
-        composable(NavRoutes.ClientForm.route) {
+        composable(
+            route = NavRoutes.ClientForm.route,
+            arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
+        ) { backStackEntry ->
+            val clientId = backStackEntry.arguments?.getString("clientId")
             ClientFormScreen(
+                clientId = clientId,
                 viewModel = clientViewModel,
                 onDone = { navController.popBackStack() },
                 onBack = { navController.popBackStack() }
@@ -104,6 +199,7 @@ fun AppNavigation(
             ClientDetailScreen(
                 clientId = clientId,
                 viewModel = clientViewModel,
+                onNavigateToEditClient = { id -> navController.navigate(NavRoutes.ClientForm.createRoute(id)) },
                 onNavigateToEvolutions = { id -> navController.navigate(NavRoutes.EvolutionList.createRoute(id)) },
                 onNavigateToNewEvolution = { id -> navController.navigate(NavRoutes.EvolutionForm.createRoute(id)) },
                 onNavigateToNewPayment = { id -> navController.navigate(NavRoutes.PaymentForm.createRoute(id)) },
@@ -183,5 +279,17 @@ fun AppNavigation(
                 onBack = { navController.popBackStack() }
             )
         }
+
+        composable(NavRoutes.Profile.route) {
+            ProfileScreen(
+                viewModel = profileViewModel,
+                onLogout = {
+                    navController.navigate(NavRoutes.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
+        }
     }
+}
 }

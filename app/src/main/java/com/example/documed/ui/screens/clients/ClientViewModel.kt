@@ -27,10 +27,9 @@ class ClientViewModel @Inject constructor(
 
     private val _tenantId = MutableStateFlow("tenant_demo")
 
-    val dictionary: StateFlow<TermDictionary> = flow {
-        val tenant = authRepository.getCurrentTenant().getOrNull()
+    val dictionary: StateFlow<TermDictionary> = authRepository.observeCurrentTenant().map { tenant ->
         val cat = tenant?.businessCategory ?: BusinessCategory.PODIATRY
-        emit(dictionaryProvider.getDictionary(cat))
+        dictionaryProvider.getDictionary(cat)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
