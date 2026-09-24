@@ -44,6 +44,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindAccountRepository(
+        impl: MockAccountRepository
+    ): AccountRepository
+
+    @Binds
+    @Singleton
     abstract fun bindAppointmentRepository(
         impl: MockAppointmentRepository
     ): AppointmentRepository

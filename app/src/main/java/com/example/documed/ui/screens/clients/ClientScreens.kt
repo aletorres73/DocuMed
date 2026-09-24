@@ -205,6 +205,7 @@ fun ClientDetailScreen(
     clientId: String,
     viewModel: ClientViewModel,
     onNavigateToEditClient: (String) -> Unit,
+    onNavigateToAccount: (String) -> Unit,
     onNavigateToEvolutions: (String) -> Unit,
     onNavigateToNewEvolution: (String) -> Unit,
     onNavigateToNewPayment: (String) -> Unit,
@@ -295,6 +296,21 @@ fun ClientDetailScreen(
                                     Text(currentClient.identification.ifEmpty { "N/A" }, fontSize = 14.sp)
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+                            // Display Account Balance Badge
+                            Surface(
+                                color = if (currentClient.balance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(
+                                    text = if (currentClient.balance > 0) "Deuda Pendiente: $${currentClient.balance.toInt()}" else "Saldo: $0 (Al día)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                )
+                            }
                             
                             if (currentClient.alerts.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(16.dp))
@@ -323,6 +339,47 @@ fun ClientDetailScreen(
 
                     // Action Grid
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Destacada: Cuenta Corriente
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigateToAccount(clientId) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(16.dp)
+                                    .fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.AccountBalanceWallet,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(
+                                            text = "Cuenta Corriente / Estado de Cuenta",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 15.sp,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Text(
+                                            text = "Ver historial de cargos, pagos y saldos",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Default.ChevronRight, contentDescription = null)
+                            }
+                        }
+
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                             ActionCard(
                                 title = "Ver ${dict.evolutionLabel}",
@@ -336,7 +393,7 @@ fun ClientDetailScreen(
                                 icon = Icons.Default.PostAdd,
                                 onClick = { onNavigateToNewEvolution(clientId) },
                                 modifier = Modifier.weight(1f),
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {

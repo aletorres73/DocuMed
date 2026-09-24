@@ -259,6 +259,67 @@ class FirebasePaymentRepository @Inject constructor(
 }
 
 @Singleton
+class FirebaseAccountRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : AccountRepository {
+
+    override fun getAccountMovements(tenantId: String, clientId: String): Flow<List<AccountMovement>> = callbackFlow {
+        if (tenantId.isEmpty() || clientId.isEmpty()) {
+            trySend(emptyList())
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("tenants")
+            .document(tenantId)
+            .collection("clients")
+            .document(clientId)
+            .collection("account_movements")
+            .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val movs = snapshot?.documents?.mapNotNull { doc ->
+                    doc.toObject(AccountMovementDto::class.java)?.toDomain()
+                } ?: emptyList()
+                trySend(movs)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun addMovement(tenantId: String, movement: AccountMovement): Result<String> {
+        return try {
+            val docRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(movement.clientId)
+                .collection("account_movements")
+                .document()
+            val updated = movement.copy(movementId = docRef.id)
+            docRef.set(AccountMovementDto.fromDomain(updated)).await()
+
+            // Update client balance in firestore
+            val clientRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(movement.clientId)
+            firestore.runTransaction { transaction ->
+                val snapshot = transaction.get(clientRef)
+                val currentBalance = snapshot.getDouble("balance") ?: 0.0
+                val delta = if (movement.type == MovementType.CHARGE) movement.amount else -movement.amount
+                val newBalance = (currentBalance + delta).coerceAtLeast(0.0)
+                transaction.update(clientRef, "balance", newBalance)
+            }.await()
+
+            Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
 class FirebaseAppointmentRepository @Inject constructor(
     private val firestore: FirebaseFirestore
 ) : AppointmentRepository {

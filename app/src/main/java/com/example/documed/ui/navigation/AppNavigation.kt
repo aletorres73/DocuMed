@@ -7,6 +7,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.documed.ui.screens.account.*
 import com.example.documed.ui.screens.appointments.*
 import com.example.documed.ui.screens.auth.*
 import com.example.documed.ui.screens.clients.*
@@ -32,6 +33,7 @@ fun AppNavigation(
     evolutionViewModel: EvolutionViewModel = hiltViewModel(),
     paymentViewModel: PaymentViewModel = hiltViewModel(),
     appointmentViewModel: AppointmentViewModel = hiltViewModel(),
+    accountViewModel: AccountViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel()
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -200,10 +202,23 @@ fun AppNavigation(
                 clientId = clientId,
                 viewModel = clientViewModel,
                 onNavigateToEditClient = { id -> navController.navigate(NavRoutes.ClientForm.createRoute(id)) },
+                onNavigateToAccount = { id -> navController.navigate(NavRoutes.ClientAccount.createRoute(id)) },
                 onNavigateToEvolutions = { id -> navController.navigate(NavRoutes.EvolutionList.createRoute(id)) },
                 onNavigateToNewEvolution = { id -> navController.navigate(NavRoutes.EvolutionForm.createRoute(id)) },
                 onNavigateToNewPayment = { id -> navController.navigate(NavRoutes.PaymentForm.createRoute(id)) },
                 onNavigateToNewAppointment = { id -> navController.navigate(NavRoutes.AppointmentForm.createRoute(id)) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = NavRoutes.ClientAccount.route,
+            arguments = listOf(navArgument("clientId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+            AccountLedgerScreen(
+                clientId = clientId,
+                viewModel = accountViewModel,
                 onBack = { navController.popBackStack() }
             )
         }

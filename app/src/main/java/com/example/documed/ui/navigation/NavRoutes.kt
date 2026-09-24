@@ -12,6 +12,9 @@ sealed class NavRoutes(val route: String) {
     data object ClientDetail : NavRoutes("client_detail/{clientId}") {
         fun createRoute(clientId: String) = "client_detail/$clientId"
     }
+    data object ClientAccount : NavRoutes("client_account/{clientId}") {
+        fun createRoute(clientId: String) = "client_account/$clientId"
+    }
     data object EvolutionList : NavRoutes("evolution_list/{clientId}") {
         fun createRoute(clientId: String) = "evolution_list/$clientId"
     }

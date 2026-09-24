@@ -210,9 +210,9 @@ class MockPaymentRepository @Inject constructor() : PaymentRepository {
                 clientId = "client_1",
                 clientName = "María García",
                 date = System.currentTimeMillis() - 86400000L * 2,
-                amount = 4500.0,
+                amount = 2000.0,
                 method = "Efectivo",
-                concept = "Atención Podológica"
+                concept = "Abono Parcial"
             ),
             Payment(
                 paymentId = "pay_2",
@@ -234,6 +234,71 @@ class MockPaymentRepository @Inject constructor() : PaymentRepository {
         val newPayment = payment.copy(paymentId = newId)
         currentList.add(0, newPayment)
         paymentsFlow.value = currentList
+        return Result.success(newId)
+    }
+}
+
+@Singleton
+class MockAccountRepository @Inject constructor(
+    private val clientRepository: MockClientRepository
+) : AccountRepository {
+    private val movementsMap = MutableStateFlow<Map<String, List<AccountMovement>>>(
+        mapOf(
+            "client_1" to listOf(
+                AccountMovement(
+                    movementId = "mov_1",
+                    clientId = "client_1",
+                    date = System.currentTimeMillis() - 86400000L * 5,
+                    type = MovementType.CHARGE,
+                    amount = 4500.0,
+                    concept = "Atención Podológica Completa",
+                    method = "-"
+                ),
+                AccountMovement(
+                    movementId = "mov_2",
+                    clientId = "client_1",
+                    date = System.currentTimeMillis() - 86400000L * 2,
+                    type = MovementType.PAYMENT,
+                    amount = 2000.0,
+                    concept = "Abono Parcial",
+                    method = "Efectivo"
+                )
+            ),
+            "client_3" to listOf(
+                AccountMovement(
+                    movementId = "mov_3",
+                    clientId = "client_3",
+                    date = System.currentTimeMillis() - 86400000L * 3,
+                    type = MovementType.CHARGE,
+                    amount = 5000.0,
+                    concept = "Tratamiento y Ficha Médica",
+                    method = "-"
+                )
+            )
+        )
+    )
+
+    override fun getAccountMovements(tenantId: String, clientId: String): Flow<List<AccountMovement>> {
+        return movementsMap.map { map -> map[clientId] ?: emptyList() }
+    }
+
+    override suspend fun addMovement(tenantId: String, movement: AccountMovement): Result<String> {
+        val currentMap = movementsMap.value.toMutableMap()
+        val clientMovements = (currentMap[movement.clientId] ?: emptyList()).toMutableList()
+        val newId = "mov_" + System.currentTimeMillis()
+        val newMov = movement.copy(movementId = newId)
+        clientMovements.add(0, newMov)
+        currentMap[movement.clientId] = clientMovements
+        movementsMap.value = currentMap
+
+        // Update Client Balance
+        val client = clientRepository.getClientById(tenantId, movement.clientId).getOrNull()
+        if (client != null) {
+            val delta = if (movement.type == MovementType.CHARGE) movement.amount else -movement.amount
+            val newBalance = (client.balance + delta).coerceAtLeast(0.0)
+            clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
+        }
+
         return Result.success(newId)
     }
 }
