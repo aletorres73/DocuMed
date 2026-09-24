@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.Client
 import com.example.documed.ui.components.AlertBadge
+import com.example.documed.ui.components.DocuMedTopBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,17 +36,13 @@ fun ClientListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(dict.clientPluralLabel, fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+            DocuMedTopBar(
+                title = {
+                    Text(
+                        dict.clientPluralLabel, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
             )
         },
         floatingActionButton = {
@@ -74,7 +71,9 @@ fun ClientListScreen(
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                            alpha = 0.5f
+                        )
                     )
                 )
             }
@@ -179,7 +178,10 @@ fun ClientListScreen(
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                modifier = Modifier.padding(
+                                                    horizontal = 6.dp,
+                                                    vertical = 2.dp
+                                                )
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
@@ -221,7 +223,7 @@ fun ClientDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text("Perfil de ${dict.clientLabel}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -267,7 +269,11 @@ fun ClientDetailScreen(
                                 modifier = Modifier
                                     .size(80.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.1f)),
+                                    .background(
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(
+                                            alpha = 0.1f
+                                        )
+                                    ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -288,12 +294,23 @@ fun ClientDetailScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(
+                                        Icons.Default.Phone,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Text(currentClient.phone.ifEmpty { "N/A" }, fontSize = 14.sp)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Text(currentClient.identification.ifEmpty { "N/A" }, fontSize = 14.sp)
+                                    Icon(
+                                        Icons.Default.Badge,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        currentClient.identification.ifEmpty { "N/A" },
+                                        fontSize = 14.sp
+                                    )
                                 }
                             }
 
@@ -311,7 +328,7 @@ fun ClientDetailScreen(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                            
+
                             if (currentClient.alerts.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Row(
@@ -372,7 +389,9 @@ fun ClientDetailScreen(
                                         Text(
                                             text = "Ver historial de cargos, pagos y saldos",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                                                alpha = 0.8f
+                                            )
                                         )
                                     }
                                 }
@@ -380,7 +399,10 @@ fun ClientDetailScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             ActionCard(
                                 title = "Ver ${dict.evolutionLabel}",
                                 icon = Icons.Default.History,
@@ -396,7 +418,10 @@ fun ClientDetailScreen(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             ActionCard(
                                 title = "Programar Turno",
                                 icon = Icons.Default.Event,
@@ -483,7 +508,7 @@ fun ClientFormScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text(if (clientId.isNullOrEmpty()) dict.newClientTitle else "Editar ${dict.clientLabel}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -529,7 +554,10 @@ fun ClientFormScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
             Text("Alertas Relevantes (ej: Diabético, Alergias):", fontWeight = FontWeight.SemiBold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = alertInput,
                     onValueChange = { alertInput = it },

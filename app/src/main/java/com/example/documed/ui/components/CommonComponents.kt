@@ -20,6 +20,55 @@ import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.BusinessCategory
 
 @Composable
+fun DocuMedTopBar(
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    navigationIcon: (@Composable () -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    // Layout personalizado, compacto pero flexible (se ajusta a contenido de 2 líneas)
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .heightIn(min = 56.dp) // Permite crecer si el título lo requiere
+                .padding(horizontal = 8.dp, vertical = 8.dp), // Respiro vertical
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (navigationIcon != null) {
+                Box(
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    navigationIcon()
+                }
+            } else {
+                Spacer(modifier = Modifier.width(8.dp)) // Margen si no hay botón de atrás
+            }
+            
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                title()
+            }
+            
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+                content = actions
+            )
+        }
+    }
+}
+
+@Composable
 fun AlertBadge(
     alertText: String,
     modifier: Modifier = Modifier

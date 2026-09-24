@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.BusinessCategory
+import com.example.documed.ui.components.DocuMedTopBar
 
 fun getCategoryIcon(category: BusinessCategory): ImageVector {
     return when (category) {
@@ -131,7 +132,7 @@ fun RegisterScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text("Registrar Negocio") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateToLogin) {

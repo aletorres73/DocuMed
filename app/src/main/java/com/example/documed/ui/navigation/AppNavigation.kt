@@ -176,7 +176,7 @@ fun AppNavigation(
                 onAddClient = {
                     navController.navigate(NavRoutes.ClientForm.createRoute())
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { } // Sin uso en root
             )
         }
 
@@ -255,7 +255,7 @@ fun AppNavigation(
             PaymentListScreen(
                 paymentViewModel = paymentViewModel,
                 onAddPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
-                onBack = { navController.popBackStack() }
+                onBack = { } // Sin uso en root
             )
         }
 
@@ -277,7 +277,7 @@ fun AppNavigation(
             AppointmentListScreen(
                 appointmentViewModel = appointmentViewModel,
                 onAddAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
-                onBack = { navController.popBackStack() }
+                onBack = { } // Sin uso en root
             )
         }
 

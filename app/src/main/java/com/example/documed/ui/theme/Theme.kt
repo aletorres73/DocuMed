@@ -1,72 +1,73 @@
 package com.example.documed.ui.theme
 
-import android.app.Activity
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = PrimaryDark,
-    onPrimary = OnPrimaryDark,
-    primaryContainer = PrimaryContainerDark,
-    onPrimaryContainer = OnPrimaryContainerDark,
-    secondary = SecondaryDark,
-    onSecondary = OnSecondaryDark,
-    secondaryContainer = SecondaryContainerDark,
-    onSecondaryContainer = OnSecondaryContainerDark,
+    primary = PrimaryGreenDark,
+    onPrimary = OnPrimaryGreenDark,
+    primaryContainer = PastelGreenDark,
+    onPrimaryContainer = OnPastelGreenDark,
+    
+    secondary = SecondaryBlueDark,
+    onSecondary = OnBackgroundDark,
+    secondaryContainer = PastelBlueDark,
+    onSecondaryContainer = OnPastelBlueDark,
+    
+    tertiary = AlertOrangeDark,
+    onTertiary = OnBackgroundDark,
+    tertiaryContainer = PastelOrangeDark,
+    onTertiaryContainer = OnPastelOrangeDark,
+    
     background = BackgroundDark,
+    onBackground = OnBackgroundDark,
     surface = SurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnSurfaceVariantDark,
-    error = ErrorDark,
-    onError = OnErrorDark,
-    errorContainer = ErrorContainerDark,
-    onErrorContainer = OnErrorContainerDark
+    onSurface = OnSurfaceDark,
+    
+    error = AlertOrangeDark,
+    errorContainer = PastelOrangeDark,
+    onErrorContainer = OnPastelOrangeDark
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = PrimaryBlue,
-    onPrimary = OnPrimary,
-    primaryContainer = PrimaryContainer,
-    onPrimaryContainer = OnPrimaryContainer,
-    secondary = SecondaryTeal,
-    onSecondary = OnSecondary,
-    secondaryContainer = SecondaryContainer,
-    onSecondaryContainer = OnSecondaryContainer,
+    primary = PrimaryGreen,
+    onPrimary = OnPrimaryGreen,
+    primaryContainer = PastelGreen,
+    onPrimaryContainer = OnPastelGreen,
+    
+    secondary = SecondaryBlue,
+    onSecondary = OnSurfaceLight,
+    secondaryContainer = PastelBlue,
+    onSecondaryContainer = OnPastelBlue,
+    
+    tertiary = AlertOrange,
+    onTertiary = OnSurfaceLight,
+    tertiaryContainer = PastelOrange,
+    onTertiaryContainer = OnPastelOrange,
+    
     background = BackgroundLight,
+    onBackground = OnBackgroundLight,
     surface = SurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceVariantLight,
-    error = ErrorLight,
-    onError = OnErrorLight,
-    errorContainer = ErrorContainerLight,
-    onErrorContainer = OnErrorContainerLight
+    onSurface = OnSurfaceLight,
+    
+    error = AlertOrange,
+    errorContainer = PastelOrange,
+    onErrorContainer = OnPastelOrange
 )
 
 @Composable
 fun DocuMedTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false, // Desactivamos por defecto para mantener la identidad de marca
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = ModernTypography,
         content = content
     )
 }

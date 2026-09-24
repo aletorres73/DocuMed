@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -43,17 +44,13 @@ fun EvolutionListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text(dict.evolutionLabel, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
         },
         floatingActionButton = {
@@ -199,7 +196,7 @@ fun EvolutionFormScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text("Nueva Entrada") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

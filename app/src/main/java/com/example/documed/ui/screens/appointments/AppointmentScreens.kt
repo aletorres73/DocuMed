@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -41,17 +42,11 @@ fun AppointmentListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Agenda & Turnos", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+            DocuMedTopBar(
+                title = { Text(
+                    "Agenda & Turnos",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge) }
             )
         },
         floatingActionButton = {
@@ -302,7 +297,7 @@ fun AppointmentFormScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text("Programar Turno") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

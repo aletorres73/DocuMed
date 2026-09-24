@@ -8,8 +8,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.domain.model.BusinessCategory
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -22,11 +24,8 @@ fun ProfileScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Perfil de Usuario") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                )
+            DocuMedTopBar(
+                title = { Text("Perfil de Usuario", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
             )
         }
     ) { paddingValues ->

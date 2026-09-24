@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.text.SimpleDateFormat
 import java.util.*
@@ -40,17 +41,8 @@ fun PaymentListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Caja & Cobros", fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+            DocuMedTopBar(
+                title = { Text("Caja & Cobros", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
             )
         },
         floatingActionButton = {
@@ -180,7 +172,7 @@ fun PaymentFormScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = { Text("Registrar Cobro") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

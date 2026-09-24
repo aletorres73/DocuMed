@@ -2,44 +2,49 @@ package com.example.documed.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Paleta Clara (SaaS Profesional - Azul/Teal)
-val PrimaryBlue = Color(0xFF0061A4)
-val OnPrimary = Color(0xFFFFFFFF)
-val PrimaryContainer = Color(0xFFD1E4FF)
-val OnPrimaryContainer = Color(0xFF001D36)
+// Paleta "Salud Integral & Calidez" (Coral, Lavanda, Arena)
 
-val SecondaryTeal = Color(0xFF006874)
-val OnSecondary = Color(0xFFFFFFFF)
-val SecondaryContainer = Color(0xFF97F0FF)
-val OnSecondaryContainer = Color(0xFF001F24)
+// Fondos Generales
+val BackgroundLight = Color(0xFFFAFAF9) // Tono Arena muy sutil
+val SurfaceLight = Color(0xFFFFFFFF)    // Blanco Puro
+val OnBackgroundLight = Color(0xFF4338CA) // Texto principal (Indigo oscuro cálido)
+val OnSurfaceLight = Color(0xFF4338CA)
 
-val BackgroundLight = Color(0xFFFDFBFF)
-val SurfaceLight = Color(0xFFFDFBFF)
-val SurfaceVariantLight = Color(0xFFDFE2EB)
-val OnSurfaceVariantLight = Color(0xFF43474E)
+// Principal: Lavanda/Púrpura Suave (Tecnología y Calma)
+val PastelGreen = Color(0xFFEDE9FE)     // Fondo contenedor (Lavanda suave) - Mantenemos nombre de variable por compatibilidad
+val OnPastelGreen = Color(0xFF5B21B6)   // Texto sobre fondo lavanda
+val PrimaryGreen = Color(0xFF8B5CF6)    // Botones, acentos (Lavanda vivo)
+val OnPrimaryGreen = Color(0xFFFFFFFF)  // Texto sobre botón lavanda
 
-val ErrorLight = Color(0xFFBA1A1A)
-val OnErrorLight = Color(0xFFFFFFFF)
-val ErrorContainerLight = Color(0xFFFFDAD6)
-val OnErrorContainerLight = Color(0xFF410002)
+// Secundario: Rosa Coral / Salmón (Vida y Energía)
+val PastelBlue = Color(0xFFFFE4E6)      // Fondo contenedor (Rosa suave) - Mantenemos nombre
+val OnPastelBlue = Color(0xFFBE123C)    // Texto sobre rosa
+val SecondaryBlue = Color(0xFFFB7185)   // Detalles, bordes activos
 
-// Paleta Oscura
-val PrimaryDark = Color(0xFF9ECAFF)
-val OnPrimaryDark = Color(0xFF003258)
-val PrimaryContainerDark = Color(0xFF00497D)
-val OnPrimaryContainerDark = Color(0xFFD1E4FF)
+// Acento/Alertas: Ámbar Cálido (Precaución)
+val PastelOrange = Color(0xFFFEF3C7)    // Fondo contenedor
+val OnPastelOrange = Color(0xFFB45309)  // Texto sobre ámbar
+val AlertOrange = Color(0xFFD97706)     // Iconos de alerta
 
-val SecondaryDark = Color(0xFF4FD8EB)
-val OnSecondaryDark = Color(0xFF00363D)
-val SecondaryContainerDark = Color(0xFF004F58)
-val OnSecondaryContainerDark = Color(0xFF97F0FF)
+// Grises cálidos para textos secundarios y separadores
+val TextSecondary = Color(0xFF78716C)
+val DividerLight = Color(0xFFF5F5F4)
 
-val BackgroundDark = Color(0xFF1A1C1E)
-val SurfaceDark = Color(0xFF1A1C1E)
-val SurfaceVariantDark = Color(0xFF43474E)
-val OnSurfaceVariantDark = Color(0xFFC3C7CF)
+// Paleta Oscura (Adaptada a los tonos cálidos)
+val BackgroundDark = Color(0xFF1C1917)
+val SurfaceDark = Color(0xFF292524)
+val OnBackgroundDark = Color(0xFFFAFAF9)
+val OnSurfaceDark = Color(0xFFFAFAF9)
 
-val ErrorDark = Color(0xFFFFB4AB)
-val OnErrorDark = Color(0xFF690005)
-val ErrorContainerDark = Color(0xFF93000A)
-val OnErrorContainerDark = Color(0xFFFFDAD6)
+val PastelGreenDark = Color(0xFF4C1D95)
+val OnPastelGreenDark = Color(0xFFEDE9FE)
+val PrimaryGreenDark = Color(0xFFA78BFA)
+val OnPrimaryGreenDark = Color(0xFF2E1065)
+
+val PastelBlueDark = Color(0xFF881337)
+val OnPastelBlueDark = Color(0xFFFFE4E6)
+val SecondaryBlueDark = Color(0xFFFDA4AF)
+
+val PastelOrangeDark = Color(0xFF78350F)
+val OnPastelOrangeDark = Color(0xFFFEF3C7)
+val AlertOrangeDark = Color(0xFFF59E0B)

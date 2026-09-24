@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.AccountMovement
 import com.example.documed.domain.model.MovementType
+import com.example.documed.ui.components.DocuMedTopBar
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -68,13 +69,14 @@ fun AccountLedgerScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            DocuMedTopBar(
                 title = {
                     Column {
                         Text(
                             text = "Cuenta Corriente",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
+                            fontSize = 18.sp,
+                            style = MaterialTheme.typography.titleLarge
                         )
                         Text(
                             text = state.client?.fullName ?: "Cargando...",
@@ -87,14 +89,9 @@ fun AccountLedgerScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                }
             )
-        }
-    ) { padding ->
+        },    ) { padding ->
         val movements = when (selectedFilterTab) {
             1 -> state.movements.filter { it.type == MovementType.CHARGE }
             2 -> state.movements.filter { it.type == MovementType.PAYMENT }
