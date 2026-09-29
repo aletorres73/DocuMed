@@ -42,17 +42,17 @@ class DashboardViewModel @Inject constructor(
         ) { clients, appointments, payments ->
             val pendingBalance = clients.sumOf { it.balance }
             val monthlyRevenue = payments.sumOf { it.amount }
-            val todayAppointments = appointments.filter { it.status == "scheduled" }
+            val scheduledAppointments = appointments.filter { it.status == "scheduled" }.sortedBy { it.dateTime }
             val alertClients = clients.filter { it.alerts.isNotEmpty() }
 
             DashboardUiState(
                 tenant = tenant,
                 dictionary = dictionary,
                 totalClients = clients.size,
-                todayAppointmentsCount = todayAppointments.size,
+                todayAppointmentsCount = scheduledAppointments.size,
                 totalPendingBalance = pendingBalance,
                 totalRevenueMonth = monthlyRevenue,
-                recentAppointments = appointments.take(5),
+                recentAppointments = scheduledAppointments.take(5),
                 clientsWithAlerts = alertClients
             )
         }

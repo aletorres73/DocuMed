@@ -47,6 +47,18 @@ class FirebaseAuthRepository @Inject constructor(
         }
     }
 
+    override suspend fun updateBusinessName(name: String): Result<Tenant> {
+        val tenant = getCurrentTenant().getOrNull() ?: return Result.failure(Exception("Tenant not found"))
+        val updated = tenant.copy(businessName = name)
+        return try {
+            val dto = TenantDto.fromDomain(updated)
+            firestore.collection("tenants").document(updated.tenantId).set(dto).await()
+            Result.success(updated)
+        } catch(e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun getCurrentTenant(): Result<Tenant?> {
         val uid = currentUserId ?: return Result.success(null)
         return try {

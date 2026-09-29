@@ -29,6 +29,14 @@ class ProfileViewModel @Inject constructor(
             authRepository.updateBusinessCategory(category)
         }
     }
+
+    fun updateBusinessName(name: String) {
+        if (name.isNotBlank()) {
+            viewModelScope.launch {
+                authRepository.updateBusinessName(name.trim())
+            }
+        }
+    }
     
     fun logout() {
         viewModelScope.launch {

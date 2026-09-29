@@ -3,6 +3,7 @@ package com.example.documed.ui.screens.dashboard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.documed.ui.components.DocuMedTopBar
+import java.text.SimpleDateFormat
+import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,8 +78,8 @@ fun DashboardScreen(
                 actions = {
                     IconButton(onClick = onLogout) {
                         Icon(
-                            Icons.AutoMirrored.Filled.Logout, 
-                            contentDescription = "Cerrar sesión", 
+                            Icons.AutoMirrored.Filled.Logout,
+                            contentDescription = "Cerrar sesión",
                             tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                         )
                     }
@@ -93,7 +96,7 @@ fun DashboardScreen(
             contentPadding = PaddingValues(top = 16.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            
+
             item {
                 Text(
                     text = "Resumen de Hoy",
@@ -101,7 +104,7 @@ fun DashboardScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -123,7 +126,11 @@ fun DashboardScreen(
                                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.People, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                Icon(
+                                    Icons.Default.People,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
@@ -156,7 +163,11 @@ fun DashboardScreen(
                                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    Icons.Default.Event,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
@@ -244,13 +255,17 @@ fun DashboardScreen(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        elevation = ButtonDefaults.buttonElevation(0.dp,0.dp,0.dp,0.dp,0.dp)
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
                     ) {
-                        Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Nuevo ${dict.clientLabel}")
                     }
-                    
+
                     Button(
                         onClick = onNavigateToNewAppointment,
                         modifier = Modifier
@@ -261,9 +276,13 @@ fun DashboardScreen(
                             containerColor = MaterialTheme.colorScheme.surface,
                             contentColor = MaterialTheme.colorScheme.primary
                         ),
-                        elevation = ButtonDefaults.buttonElevation(0.dp,0.dp,0.dp,0.dp,0.dp)
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
                     ) {
-                        Icon(Icons.Default.AddAlarm, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Default.AddAlarm,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Nuevo Turno")
                     }
@@ -306,13 +325,16 @@ fun DashboardScreen(
                 }
             } else {
                 items(state.recentAppointments) { app ->
+                    val dateTimeFormat =
+                        remember { SimpleDateFormat("dd MMM, HH:mm 'hs'", Locale.getDefault()) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(20.dp))
                             .background(MaterialTheme.colorScheme.surface)
+                            .clickable { onNavigateToAppointments() }
                             .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         Box(
                             modifier = Modifier
@@ -328,12 +350,33 @@ fun DashboardScreen(
                             )
                         }
                         Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = app.clientName,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = dateTimeFormat.format(Date(app.dateTime)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             if (app.notes.isNotEmpty()) {
                                 Text(
                                     text = app.notes,
@@ -345,16 +388,37 @@ fun DashboardScreen(
                             }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+
+                        val (statusText, badgeBg, badgeTextColor) = when (app.status) {
+                            "completed" -> Triple(
+                                "COMPLETADO",
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            "cancelled" -> Triple(
+                                "CANCELADO",
+                                MaterialTheme.colorScheme.errorContainer,
+                                MaterialTheme.colorScheme.onErrorContainer
+                            )
+
+                            else -> Triple(
+                                "AGENDADO",
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.primary
+                            )
+                        }
+
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.secondaryContainer)
+                                .background(badgeBg)
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = app.status.uppercase(),
+                                text = statusText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
+                                color = badgeTextColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }

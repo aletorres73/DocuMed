@@ -14,6 +14,10 @@ import androidx.compose.ui.unit.dp
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.domain.model.BusinessCategory
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.shape.RoundedCornerShape
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
@@ -38,22 +42,72 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             tenant?.let { t ->
+                var isEditingName by remember { mutableStateOf(false) }
+                var editedBusinessName by remember(t.businessName) { mutableStateOf(t.businessName) }
+
                 // User Info Card
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "Información del Negocio",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Divider()
-                        Text(text = "Nombre: ${t.businessName}", style = MaterialTheme.typography.bodyLarge)
-                        Text(text = "Propietario ID: ${t.ownerId}", style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Información del Negocio",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            if (!isEditingName) {
+                                TextButton(onClick = { isEditingName = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Editar nombre", modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Editar")
+                                }
+                            }
+                        }
+                        HorizontalDivider()
+
+                        if (isEditingName) {
+                            OutlinedTextField(
+                                value = editedBusinessName,
+                                onValueChange = { editedBusinessName = it },
+                                label = { Text("Nombre del Negocio / Local") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TextButton(onClick = {
+                                    editedBusinessName = t.businessName
+                                    isEditingName = false
+                                }) {
+                                    Text("Cancelar")
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = {
+                                        viewModel.updateBusinessName(editedBusinessName)
+                                        isEditingName = false
+                                    },
+                                    enabled = editedBusinessName.isNotBlank()
+                                ) {
+                                    Text("Guardar")
+                                }
+                            }
+                        } else {
+                            Text(text = "Nombre: ${t.businessName}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(text = "Propietario ID: ${t.ownerId}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
 

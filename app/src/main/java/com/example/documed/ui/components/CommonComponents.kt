@@ -35,8 +35,8 @@ fun DocuMedTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .heightIn(min = 56.dp) // Permite crecer si el título lo requiere
-                .padding(horizontal = 8.dp, vertical = 8.dp), // Respiro vertical
+                .heightIn(min = 24.dp) // Permite crecer si el título lo requiere
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (navigationIcon != null) {

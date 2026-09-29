@@ -58,6 +58,13 @@ class MockAuthRepository @Inject constructor() : AuthRepository {
         return Result.success(updated)
     }
 
+    override suspend fun updateBusinessName(name: String): Result<Tenant> {
+        val current = _currentTenant.value ?: return Result.failure(Exception("No active tenant"))
+        val updated = current.copy(businessName = name)
+        _currentTenant.value = updated
+        return Result.success(updated)
+    }
+
     override suspend fun logout() {
         _isLoggedIn.value = false
         _currentTenant.value = null
