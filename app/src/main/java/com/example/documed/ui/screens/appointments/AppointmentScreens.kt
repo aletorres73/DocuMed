@@ -5,8 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -427,6 +429,20 @@ fun AppointmentFormScreen(
     var clientName by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
+    val defaultNoteTags = remember {
+        listOf(
+            "Sesión de rutina",
+            "Control",
+            "Primera consulta",
+            "Seguimiento",
+            "Revisión de estudios",
+            "Urgencia / Evaluación",
+            "Consulta general",
+            "Tratamiento"
+        )
+    }
+    var availableTags by remember { mutableStateOf(defaultNoteTags) }
+
     // Flags para modales
     var showClientPickerBottomSheet by remember { mutableStateOf(false) }
 
@@ -558,8 +574,9 @@ fun AppointmentFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text("${dict.clientLabel}:", fontWeight = FontWeight.SemiBold)
 
@@ -665,8 +682,8 @@ fun AppointmentFormScreen(
                 Pair(14, 0), Pair(15, 0), Pair(16, 0), Pair(17, 0)
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 commonSlots.forEach { (h, m) ->
@@ -686,17 +703,40 @@ fun AppointmentFormScreen(
                 }
             }
 
+            if (availableTags.isNotEmpty()) {
+                Text(
+                    "Etiquetas rápidas:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    availableTags.forEach { tag ->
+                        SuggestionChip(
+                            onClick = {
+                                notes = if (notes.isBlank()) tag else "$notes, $tag"
+                                availableTags = availableTags - tag
+                            },
+                            label = { Text(tag) }
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("Motivo / Observaciones del Turno") },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp),
+                    .height(90.dp),
                 shape = RoundedCornerShape(12.dp)
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = {
