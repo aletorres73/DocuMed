@@ -10,6 +10,7 @@ data class ClientDto(
     val birthDate: Long = 0L,
     val alerts: List<String> = emptyList(),
     val balance: Double = 0.0,
+    val photoUrl: String = "",
     val searchKeywords: List<String> = emptyList()
 ) {
     fun toDomain(): Client {
@@ -21,6 +22,7 @@ data class ClientDto(
             birthDate = birthDate,
             alerts = alerts,
             balance = balance,
+            photoUrl = photoUrl,
             searchKeywords = searchKeywords
         )
     }
@@ -35,6 +37,7 @@ data class ClientDto(
                 birthDate = client.birthDate,
                 alerts = client.alerts,
                 balance = client.balance,
+                photoUrl = client.photoUrl,
                 searchKeywords = client.searchKeywords.ifEmpty {
                     client.fullName.lowercase().split(" ")
                 }

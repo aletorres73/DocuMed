@@ -63,14 +63,14 @@ class AccountViewModel @Inject constructor(
                 val client = clients.find { it.clientId == cid }
                 val totalCharged = movements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
                 val totalPaid = movements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
-                val balance = client?.balance ?: (totalCharged - totalPaid).coerceAtLeast(0.0)
+                val calculatedBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
 
                 AccountLedgerUiState(
-                    client = client,
+                    client = client?.copy(balance = calculatedBalance),
                     movements = movements,
                     totalCharged = totalCharged,
                     totalPaid = totalPaid,
-                    currentBalance = balance,
+                    currentBalance = calculatedBalance,
                     isLoading = false
                 )
             }

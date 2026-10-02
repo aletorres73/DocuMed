@@ -1,5 +1,13 @@
 package com.example.documed.ui.screens.clients
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,13 +22,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
 import com.example.documed.domain.model.Client
 import com.example.documed.ui.components.AlertBadge
 import com.example.documed.ui.components.DocuMedTopBar
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,17 +139,26 @@ fun ClientListScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(48.dp)
+                                            .size(52.dp)
                                             .clip(CircleShape)
                                             .background(MaterialTheme.colorScheme.secondaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = client.fullName.take(1).uppercase(),
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
+                                        if (client.photoUrl.isNotEmpty()) {
+                                            AsyncImage(
+                                                model = client.photoUrl,
+                                                contentDescription = client.fullName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(
+                                                text = client.fullName.take(1).uppercase(),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 20.sp,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
                                     Column {
@@ -214,11 +238,74 @@ fun ClientDetailScreen(
     onNavigateToNewAppointment: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     var client by remember { mutableStateOf<Client?>(null) }
     val dict by viewModel.dictionary.collectAsState()
 
+    var showImageSourceDialog by remember { mutableStateOf(false) }
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+
     LaunchedEffect(clientId) {
         client = viewModel.getClientById(clientId)
+    }
+
+    // Launchers de Galería y Cámara para Foto de Perfil
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            client?.let { current ->
+                isUploadingPhoto = true
+                viewModel.updateClientPhoto(current, it.toString()) { newUrl ->
+                    client = current.copy(photoUrl = newUrl)
+                    isUploadingPhoto = false
+                }
+            }
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && tempCameraUri != null) {
+            client?.let { current ->
+                isUploadingPhoto = true
+                viewModel.updateClientPhoto(current, tempCameraUri.toString()) { newUrl ->
+                    client = current.copy(photoUrl = newUrl)
+                    isUploadingPhoto = false
+                }
+            }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            val uri = createTempImageUri(context)
+            tempCameraUri = uri
+            try {
+                cameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    val launchCameraWithPermission = {
+        val permissionCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+        if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
+            val uri = createTempImageUri(context)
+            tempCameraUri = uri
+            try {
+                cameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     Scaffold(
@@ -249,90 +336,233 @@ fun ClientDetailScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
                 item {
-                    // Profile Cover Card
+                    // Tarjeta Principal del Cliente Rediseñada (frontend-design: Minimalista, Asimétrica & Con Aire)
                     Card(
                         shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(24.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(80.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(
-                                            alpha = 0.1f
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
+                            // Cabecera Asimétrica Horizontal (Avatar + Nombre + Insignia de Saldo)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = currentClient.fullName.take(1).uppercase(),
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 32.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = currentClient.fullName,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 24.sp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        Icons.Default.Phone,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(currentClient.phone.ifEmpty { "N/A" }, fontSize = 14.sp)
+                                // Avatar 80dp (Contenedor externo sin clip para que la insignia no se corte)
+                                Box(
+                                    modifier = Modifier
+                                        .size(80.dp)
+                                        .clickable { showImageSourceDialog = true },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    // Círculo del Avatar con recorte independiente
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primaryContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (currentClient.photoUrl.isNotEmpty()) {
+                                            AsyncImage(
+                                                model = currentClient.photoUrl,
+                                                contentDescription = currentClient.fullName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Text(
+                                                text = currentClient.fullName.take(1).uppercase(),
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 32.sp,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+
+                                        if (isUploadingPhoto) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                            }
+                                        }
+                                    }
+
+                                    // Insignia de cámara por fuera del corte del círculo del avatar
+                                    if (!isUploadingPhoto) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .align(Alignment.BottomEnd)
+                                                .offset(x = 2.dp, y = 2.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.PhotoCamera,
+                                                contentDescription = "Cambiar Foto",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        Icons.Default.Badge,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+
+                                Spacer(modifier = Modifier.width(20.dp))
+
+                                // Nombre & Insignia
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
-                                        currentClient.identification.ifEmpty { "N/A" },
-                                        fontSize = 14.sp
+                                        text = currentClient.fullName,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
+
+                                    Surface(
+                                        color = if (currentClient.balance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (currentClient.balance > 0) Icons.Default.AccountBalanceWallet else Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                                tint = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                            Text(
+                                                text = if (currentClient.balance > 0) "Deuda: $${currentClient.balance.toInt()}" else "Al día: $0",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
-                            // Display Account Balance Badge
+                            Spacer(modifier = Modifier.height(20.dp))
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                thickness = 1.dp
+                            )
+                            Spacer(modifier = Modifier.height(20.dp))
+
+                            // Bloque Unificado de Contacto e Identificación (Ancho Completo sin Cortes de Texto)
                             Surface(
-                                color = if (currentClient.balance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(12.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                             ) {
-                                Text(
-                                    text = if (currentClient.balance > 0) "Deuda Pendiente: $${currentClient.balance.toInt()}" else "Saldo: $0 (Al día)",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    // Fila Teléfono
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Phone,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Teléfono de Contacto",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = currentClient.phone.ifEmpty { "Sin registrar" },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f),
+                                        thickness = 1.dp
+                                    )
+
+                                    // Fila DNI / Cédula
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Badge,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "DNI / Cédula / RUT",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = currentClient.identification.ifEmpty { "Sin registrar" },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             if (currentClient.alerts.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -442,6 +672,41 @@ fun ClientDetailScreen(
             }
         }
     }
+
+    // Modal de Selección de Origen de Imagen para Foto de Perfil
+    if (showImageSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showImageSourceDialog = false },
+            title = { Text("Foto de Perfil", fontWeight = FontWeight.Bold) },
+            text = { Text("¿Desde dónde deseas capturar o seleccionar la foto de perfil?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showImageSourceDialog = false
+                        launchCameraWithPermission()
+                    }
+                ) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cámara")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showImageSourceDialog = false
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                ) {
+                    Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Galería")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -485,13 +750,61 @@ fun ClientFormScreen(
     onDone: () -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val dict by viewModel.dictionary.collectAsState()
     var fullName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var identification by remember { mutableStateOf("") }
+    var photoUrl by remember { mutableStateOf("") }
     var alertInput by remember { mutableStateOf("") }
     val alertsList = remember { mutableStateListOf<String>() }
     var loaded by remember { mutableStateOf(false) }
+
+    var showImageSourceDialog by remember { mutableStateOf(false) }
+    var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let { photoUrl = it.toString() }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && tempCameraUri != null) {
+            photoUrl = tempCameraUri.toString()
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            val uri = createTempImageUri(context)
+            tempCameraUri = uri
+            try {
+                cameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    val launchCameraWithPermission = {
+        val permissionCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
+        if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
+            val uri = createTempImageUri(context)
+            tempCameraUri = uri
+            try {
+                cameraLauncher.launch(uri)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     LaunchedEffect(clientId) {
         if (!clientId.isNullOrEmpty() && !loaded) {
@@ -499,6 +812,7 @@ fun ClientFormScreen(
                 fullName = client.fullName
                 phone = client.phone
                 identification = client.identification
+                photoUrl = client.photoUrl
                 alertsList.clear()
                 alertsList.addAll(client.alerts)
             }
@@ -525,6 +839,39 @@ fun ClientFormScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Sección de Foto de Perfil en Formulario
+            Box(
+                modifier = Modifier
+                    .size(90.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable { showImageSourceDialog = true },
+                contentAlignment = Alignment.Center
+            ) {
+                if (photoUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = photoUrl,
+                        contentDescription = "Foto de perfil",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.AddAPhoto,
+                        contentDescription = "Agregar Foto",
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+            Text(
+                text = if (photoUrl.isEmpty()) "Toca para agregar foto de perfil" else "Toca para cambiar foto",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
+
             OutlinedTextField(
                 value = fullName,
                 onValueChange = { fullName = it },
@@ -552,7 +899,7 @@ fun ClientFormScreen(
                 singleLine = true
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text("Alertas Relevantes (ej: Diabético, Alergias):", fontWeight = FontWeight.SemiBold)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -618,7 +965,8 @@ fun ClientFormScreen(
                             fullName = fullName,
                             phone = phone,
                             identification = identification,
-                            alerts = alertsList.toList()
+                            alerts = alertsList.toList(),
+                            photoUrl = photoUrl
                         )
                         viewModel.saveClient(updatedClient, onDone)
                     }
@@ -637,4 +985,45 @@ fun ClientFormScreen(
             }
         }
     }
+
+    if (showImageSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showImageSourceDialog = false },
+            title = { Text("Foto de Perfil", fontWeight = FontWeight.Bold) },
+            text = { Text("¿Desde dónde deseas agregar la foto?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showImageSourceDialog = false
+                        launchCameraWithPermission()
+                    }
+                ) {
+                    Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cámara")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showImageSourceDialog = false
+                        galleryLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                ) {
+                    Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Galería")
+                }
+            }
+        )
+    }
+}
+
+private fun createTempImageUri(context: Context): Uri {
+    val directory = File(context.cacheDir, "images").apply { mkdirs() }
+    val file = File.createTempFile("photo_${System.currentTimeMillis()}", ".jpg", directory)
+    val authority = "${context.packageName}.fileprovider"
+    return FileProvider.getUriForFile(context, authority, file)
 }

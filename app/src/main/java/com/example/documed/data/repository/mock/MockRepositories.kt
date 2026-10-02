@@ -298,11 +298,12 @@ class MockAccountRepository @Inject constructor(
         currentMap[movement.clientId] = clientMovements
         movementsMap.value = currentMap
 
-        // Update Client Balance
+        // Update Client Balance dynamically from all current movements
         val client = clientRepository.getClientById(tenantId, movement.clientId).getOrNull()
         if (client != null) {
-            val delta = if (movement.type == MovementType.CHARGE) movement.amount else -movement.amount
-            val newBalance = (client.balance + delta).coerceAtLeast(0.0)
+            val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
+            val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
+            val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
             clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
         }
 

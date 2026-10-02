@@ -10,6 +10,7 @@ import com.example.documed.domain.model.Client
 import com.example.documed.domain.model.TermDictionary
 import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.ClientRepository
+import com.example.documed.domain.repository.StorageRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -19,6 +20,7 @@ import javax.inject.Inject
 class ClientViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val clientRepository: ClientRepository,
+    private val storageRepository: StorageRepository,
     private val dictionaryProvider: TermDictionaryProvider
 ) : ViewModel() {
 
@@ -44,10 +46,17 @@ class ClientViewModel @Inject constructor(
     }.flatMapLatest { (tid, q) ->
         clientRepository.getClients(tid).map { list ->
             if (q.isBlank()) list
-            else list.filter {
-                it.fullName.contains(q, ignoreCase = true) ||
-                        it.phone.contains(q) ||
-                        it.identification.contains(q)
+            else {
+                val cleanQuery = q.trim().lowercase().replace(".", "").replace("-", "")
+                list.filter { client ->
+                    val cleanId = client.identification.replace(".", "").replace("-", "").lowercase()
+                    val cleanPhone = client.phone.replace(" ", "").replace("-", "").replace("+", "")
+                    client.fullName.contains(q, ignoreCase = true) ||
+                            client.phone.contains(q) ||
+                            cleanPhone.contains(cleanQuery) ||
+                            client.identification.contains(q, ignoreCase = true) ||
+                            cleanId.contains(cleanQuery)
+                }
             }
         }
     }.stateIn(
@@ -73,6 +82,16 @@ class ClientViewModel @Inject constructor(
         viewModelScope.launch {
             clientRepository.saveClient(_tenantId.value, client)
             onDone()
+        }
+    }
+
+    fun updateClientPhoto(client: Client, imageUri: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val uploadRes = storageRepository.uploadClientPhoto(_tenantId.value, client.clientId, imageUri)
+            val photoUrl = uploadRes.getOrDefault(imageUri)
+            val updated = client.copy(photoUrl = photoUrl)
+            clientRepository.saveClient(_tenantId.value, updated)
+            onDone(photoUrl)
         }
     }
 
