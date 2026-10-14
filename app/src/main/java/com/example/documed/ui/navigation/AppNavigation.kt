@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
 
 @Composable
 fun AppNavigation(
@@ -49,6 +50,7 @@ fun AppNavigation(
     )
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (currentRoute in bottomBarRoutes) {
                 NavigationBar {
@@ -119,7 +121,7 @@ fun AppNavigation(
         NavHost(
             navController = navController,
             startDestination = NavRoutes.Dashboard.route,
-            modifier = Modifier.padding(paddingValues)
+            modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
         ) {
         composable(NavRoutes.Login.route) {
             LoginScreen(
