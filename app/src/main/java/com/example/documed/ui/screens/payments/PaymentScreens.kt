@@ -1,6 +1,7 @@
 package com.example.documed.ui.screens.payments
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,12 +9,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.MoneyOff
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,8 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.documed.domain.model.Payment
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -37,7 +36,24 @@ fun PaymentListScreen(
     onBack: () -> Unit
 ) {
     val payments by paymentViewModel.payments.collectAsState()
-    val dateFormat = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+    val totalToday by paymentViewModel.totalToday.collectAsState()
+    val totalThisMonth by paymentViewModel.totalThisMonth.collectAsState()
+
+    var selectedMethodFilter by remember { mutableStateOf("Todos") }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val currencyFormatter = remember { NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-CL")).apply { maximumFractionDigits = 0 } }
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+
+    val filteredPayments = remember(payments, selectedMethodFilter, searchQuery) {
+        payments.filter { pay ->
+            val matchesMethod = selectedMethodFilter == "Todos" || pay.method.equals(selectedMethodFilter, ignoreCase = true)
+            val matchesSearch = searchQuery.isBlank() ||
+                    pay.clientName.contains(searchQuery, ignoreCase = true) ||
+                    pay.concept.contains(searchQuery, ignoreCase = true)
+            matchesMethod && matchesSearch
+        }.sortedByDescending { it.date }
+    }
 
     Scaffold(
         topBar = {
@@ -46,98 +62,234 @@ fun PaymentListScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onAddPayment,
-                containerColor = Color(0xFF2E7D32),
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Registrar Pago")
-            }
+                icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                text = { Text("Nuevo Cobro", fontWeight = FontWeight.SemiBold) },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         }
     ) { padding ->
-        if (payments.isEmpty()) {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            // Dashboard Header Summary
+            Card(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.MoneyOff,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Aún no hay cobros registrados.",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                items(payments) { pay ->
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "Recaudado Este Mes",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = currencyFormatter.format(totalThisMonth),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f))
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .padding(16.dp)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFE8F5E9)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.AttachMoney, contentDescription = null, tint = Color(0xFF2E7D32))
-                                }
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column {
-                                    Text(
-                                        text = pay.clientName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp
-                                    )
-                                    Text(
-                                        text = pay.concept,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "${pay.method} • ${dateFormat.format(Date(pay.date))}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Today,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "+$${pay.amount.toInt()}",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 18.sp,
-                                color = Color(0xFF2E7D32)
+                                text = "Ingresos de Hoy:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                        Text(
+                            text = currencyFormatter.format(totalToday),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                     }
                 }
             }
+
+            // Filters & Search Bar
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Buscar por paciente o concepto...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    singleLine = true
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    listOf("Todos", "Efectivo", "Transferencia", "Tarjeta").forEach { method ->
+                        FilterChip(
+                            selected = selectedMethodFilter == method,
+                            onClick = { selectedMethodFilter = method },
+                            label = { Text(method, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Payments List
+            if (filteredPayments.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.MoneyOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (searchQuery.isNotBlank() || selectedMethodFilter != "Todos")
+                                "No se encontraron cobros con estos filtros."
+                            else
+                                "Aún no hay cobros registrados.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)
+                ) {
+                    items(filteredPayments) { pay ->
+                        PaymentCardItem(pay = pay, currencyFormatter = currencyFormatter, dateFormat = dateFormat)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaymentCardItem(
+    pay: Payment,
+    currencyFormatter: NumberFormat,
+    dateFormat: SimpleDateFormat
+) {
+    val methodIcon = when (pay.method) {
+        "Transferencia" -> Icons.Default.SwapHoriz
+        "Tarjeta" -> Icons.Default.CreditCard
+        else -> Icons.Default.AccountBalanceWallet
+    }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(16.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = methodIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = pay.clientName,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        text = pay.concept,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${pay.method} • ${dateFormat.format(Date(pay.date))}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+            Text(
+                text = "+${currencyFormatter.format(pay.amount)}",
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -155,18 +307,52 @@ fun PaymentFormScreen(
     val dict by clientViewModel.dictionary.collectAsState()
 
     var selectedClientId by remember { mutableStateOf(clientId ?: "") }
-    var clientName by remember { mutableStateOf("") }
+    var selectedClientName by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("Efectivo") }
     var concept by remember { mutableStateOf("") }
+    var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    var expandedClientDropdown by remember { mutableStateOf(false) }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    val dateFormater = remember { SimpleDateFormat("dd 'de' MMMM, yyyy", Locale.getDefault()) }
 
     LaunchedEffect(selectedClientId, clients) {
         if (selectedClientId.isNotEmpty()) {
             val c = clients.find { it.clientId == selectedClientId }
-            if (c != null) clientName = c.fullName
+            if (c != null) {
+                selectedClientName = c.fullName
+            }
         } else if (clients.isNotEmpty()) {
             selectedClientId = clients.first().clientId
-            clientName = clients.first().fullName
+            selectedClientName = clients.first().fullName
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = selectedDateMillis
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        selectedDateMillis = it
+                    }
+                    showDatePicker = false
+                }) {
+                    Text("Aceptar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancelar")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 
@@ -176,7 +362,7 @@ fun PaymentFormScreen(
                 title = { Text("Registrar Cobro") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
                     }
                 }
             )
@@ -186,56 +372,127 @@ fun PaymentFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            
-            // Amount Input - Destacado
+
+            // Amount Input Card
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("Monto a Cobrar", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(
+                        "Monto a Cobrar",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = amountText,
-                        onValueChange = { amountText = it },
-                        placeholder = { Text("0.00", fontSize = 32.sp) },
-                        leadingIcon = { Text("$", fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp)) },
+                        onValueChange = { newValue ->
+                            if (newValue.all { it.isDigit() || it == '.' || it == ',' }) {
+                                amountText = newValue
+                            }
+                        },
+                        placeholder = { Text("0", fontSize = 32.sp) },
+                        leadingIcon = {
+                            Text(
+                                "$",
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(start = 12.dp)
+                            )
+                        },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = LocalTextStyle.current.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+                        textStyle = LocalTextStyle.current.copy(
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Color.Transparent,
                             unfocusedBorderColor = Color.Transparent,
                             focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent
                         ),
                         singleLine = true
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            // Selector de Cliente (ExposedDropdownMenuBox)
+            Text("${dict.clientLabel}:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            ExposedDropdownMenuBox(
+                expanded = expandedClientDropdown,
+                onExpandedChange = { expandedClientDropdown = !expandedClientDropdown }
+            ) {
+                OutlinedTextField(
+                    value = selectedClientName.ifBlank { "Seleccionar ${dict.clientLabel}" },
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text(dict.clientLabel) },
+                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedClientDropdown) },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = expandedClientDropdown,
+                    onDismissRequest = { expandedClientDropdown = false }
+                ) {
+                    if (clients.isEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("No hay ${dict.clientLabel.lowercase()}s registrados") },
+                            onClick = { expandedClientDropdown = false }
+                        )
+                    } else {
+                        clients.forEach { c ->
+                            DropdownMenuItem(
+                                text = { Text(c.fullName) },
+                                onClick = {
+                                    selectedClientId = c.clientId
+                                    selectedClientName = c.fullName
+                                    expandedClientDropdown = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
 
-            Text("${dict.clientLabel}:", fontWeight = FontWeight.SemiBold)
+            // Selector de Fecha
+            Text("Fecha del Cobro:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
-                value = clientName,
-                onValueChange = { clientName = it },
-                label = { Text("Nombre del ${dict.clientLabel}") },
-                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                singleLine = true
+                value = dateFormater.format(Date(selectedDateMillis)),
+                onValueChange = {},
+                readOnly = true,
+                leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { showDatePicker = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Cambiar fecha")
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showDatePicker = true },
+                shape = RoundedCornerShape(12.dp)
             )
 
-            Text("Medio de Pago:", fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            // Medio de Pago
+            Text("Medio de Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
                     FilterChip(
                         selected = method == m,
@@ -250,6 +507,7 @@ fun PaymentFormScreen(
                 }
             }
 
+            // Concepto
             OutlinedTextField(
                 value = concept,
                 onValueChange = { concept = it },
@@ -265,19 +523,30 @@ fun PaymentFormScreen(
 
             Button(
                 onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: 0.0
-                    if (clientName.isNotBlank() && amount > 0 && concept.isNotBlank()) {
-                        paymentViewModel.addPayment(selectedClientId, clientName, amount, method, concept, onDone)
+                    val amount = amountText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    if (selectedClientName.isNotBlank() && amount > 0 && concept.isNotBlank()) {
+                        paymentViewModel.addPayment(
+                            clientId = selectedClientId,
+                            clientName = selectedClientName,
+                            amount = amount,
+                            method = method,
+                            concept = concept,
+                            date = selectedDateMillis,
+                            onDone = onDone
+                        )
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(54.dp),
                 shape = RoundedCornerShape(12.dp),
-                enabled = clientName.isNotBlank() && amountText.isNotBlank() && concept.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                enabled = selectedClientName.isNotBlank() && amountText.isNotBlank() && concept.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
-                Text("Confirmar Cobro", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White)
+                Text("Confirmar Cobro", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
         }
     }

@@ -25,7 +25,41 @@ class PaymentViewModel @Inject constructor(
         initialValue = emptyList()
     )
 
-    fun addPayment(clientId: String, clientName: String, amount: Double, method: String, concept: String, onDone: () -> Unit) {
+    val totalToday: StateFlow<Double> = payments.map { list ->
+        val calNow = java.util.Calendar.getInstance()
+        list.filter { pay ->
+            val calPay = java.util.Calendar.getInstance().apply { timeInMillis = pay.date }
+            calNow.get(java.util.Calendar.YEAR) == calPay.get(java.util.Calendar.YEAR) &&
+            calNow.get(java.util.Calendar.DAY_OF_YEAR) == calPay.get(java.util.Calendar.DAY_OF_YEAR)
+        }.sumOf { it.amount }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0.0
+    )
+
+    val totalThisMonth: StateFlow<Double> = payments.map { list ->
+        val calNow = java.util.Calendar.getInstance()
+        list.filter { pay ->
+            val calPay = java.util.Calendar.getInstance().apply { timeInMillis = pay.date }
+            calNow.get(java.util.Calendar.YEAR) == calPay.get(java.util.Calendar.YEAR) &&
+            calNow.get(java.util.Calendar.MONTH) == calPay.get(java.util.Calendar.MONTH)
+        }.sumOf { it.amount }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = 0.0
+    )
+
+    fun addPayment(
+        clientId: String,
+        clientName: String,
+        amount: Double,
+        method: String,
+        concept: String,
+        date: Long = System.currentTimeMillis(),
+        onDone: () -> Unit
+    ) {
         viewModelScope.launch {
             val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
             val newPayment = Payment(
@@ -33,7 +67,8 @@ class PaymentViewModel @Inject constructor(
                 clientName = clientName,
                 amount = amount,
                 method = method,
-                concept = concept
+                concept = concept,
+                date = date
             )
             paymentRepository.addPayment(tenantId, newPayment)
             onDone()
