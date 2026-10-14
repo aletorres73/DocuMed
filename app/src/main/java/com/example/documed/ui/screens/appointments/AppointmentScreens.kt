@@ -1,5 +1,10 @@
 package com.example.documed.ui.screens.appointments
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,6 +26,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonSearch
 import androidx.compose.material.icons.filled.Search
@@ -46,10 +52,14 @@ import java.util.*
 @Composable
 fun AppointmentListScreen(
     appointmentViewModel: AppointmentViewModel,
+    clientViewModel: ClientViewModel,
     onAddAppointment: () -> Unit,
     onBack: () -> Unit
 ) {
     val uiState by appointmentViewModel.uiState.collectAsState()
+    val clients by clientViewModel.clients.collectAsState()
+    val dict by clientViewModel.dictionary.collectAsState()
+    val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dayTitleFormatter =
@@ -227,25 +237,60 @@ fun AppointmentListScreen(
                                 }
 
                                 if (app.status == "scheduled") {
-                                    IconButton(
-                                        onClick = {
-                                            appointmentViewModel.updateStatus(
-                                                app.appointmentId,
-                                                "completed"
+                                    Row {
+                                        IconButton(
+                                            onClick = {
+                                                val client = clients.find { it.clientId == app.clientId }
+                                                val phone = client?.phone
+                                                if (!phone.isNullOrBlank()) {
+                                                    val cleanPhone = phone.replace(Regex("[^0-9+]"), "")
+                                                    val formattedDate = dateFormat.format(Date(app.dateTime))
+                                                    val formattedTime = timeFormat.format(Date(app.dateTime))
+                                                    val message = "Hola ${app.clientName}, te escribimos para recordarte tu turno el día $formattedDate a las $formattedTime hs. ¡Te esperamos!"
+                                                    val uri = Uri.parse("https://wa.me/$cleanPhone?text=${Uri.encode(message)}")
+                                                    val intent = Intent(Intent.ACTION_VIEW, uri)
+                                                    try {
+                                                        context.startActivity(intent)
+                                                    } catch (e: Exception) {
+                                                        Toast.makeText(context, "No se pudo abrir WhatsApp", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                } else {
+                                                    Toast.makeText(context, "El cliente no tiene teléfono registrado", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .padding(end = 4.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.tertiaryContainer,
+                                                    CircleShape
+                                                )
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Message,
+                                                contentDescription = "WhatsApp",
+                                                tint = MaterialTheme.colorScheme.tertiary
                                             )
-                                        },
-                                        modifier = Modifier
-                                            .padding(start = 8.dp)
-                                            .background(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                CircleShape
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                appointmentViewModel.updateStatus(
+                                                    app.appointmentId,
+                                                    "completed"
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.primaryContainer,
+                                                    CircleShape
+                                                )
+                                        ) {
+                                            Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription = "Marcar Completado",
+                                                tint = MaterialTheme.colorScheme.primary
                                             )
-                                    ) {
-                                        Icon(
-                                            Icons.Default.CheckCircle,
-                                            contentDescription = "Marcar Completado",
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
+                                        }
                                     }
                                 } else {
                                     AssistChip(

@@ -22,6 +22,11 @@ import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.AccountMovement
 import com.example.documed.domain.model.MovementType
 import com.example.documed.ui.components.DocuMedTopBar
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import android.content.Intent
+import android.widget.Toast
+import com.example.documed.util.PdfGenerator
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -38,6 +43,7 @@ fun AccountLedgerScreen(
     var showPaymentDialog by remember { mutableStateOf(false) }
 
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
+    val context = LocalContext.current
 
     LaunchedEffect(clientId) {
         viewModel.loadClientAccount(clientId)
@@ -88,6 +94,35 @@ fun AccountLedgerScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        state.client?.let { client ->
+                            val pdfFile = PdfGenerator.generateAccountPdf(
+                                context,
+                                client,
+                                state.movements,
+                                state.currentBalance
+                            )
+                            if (pdfFile != null) {
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    pdfFile
+                                )
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(intent, "Compartir PDF"))
+                            } else {
+                                Toast.makeText(context, "Error al generar PDF", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }) {
+                        Icon(Icons.Default.PictureAsPdf, contentDescription = "Exportar PDF")
                     }
                 }
             )

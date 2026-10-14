@@ -276,6 +276,7 @@ fun AppNavigation(
         composable(NavRoutes.AppointmentList.route) {
             AppointmentListScreen(
                 appointmentViewModel = appointmentViewModel,
+                clientViewModel = clientViewModel,
                 onAddAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
                 onBack = { } // Sin uso en root
             )
