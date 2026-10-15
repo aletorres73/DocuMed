@@ -25,8 +25,15 @@ sealed class NavRoutes(val route: String) {
         fun createRoute(clientId: String, evolutionId: String? = null) = if (evolutionId != null) "evolution_form/$clientId?evolutionId=$evolutionId" else "evolution_form/$clientId"
     }
     data object PaymentList : NavRoutes("payment_list")
-    data object PaymentForm : NavRoutes("payment_form?clientId={clientId}") {
-        fun createRoute(clientId: String? = null) = if (clientId != null) "payment_form?clientId=$clientId" else "payment_form"
+    data object PaymentForm : NavRoutes("payment_form?clientId={clientId}&amount={amount}&concept={concept}&chargeId={chargeId}") {
+        fun createRoute(clientId: String? = null, amount: Double? = null, concept: String? = null, chargeId: String? = null): String {
+            val params = mutableListOf<String>()
+            if (!clientId.isNullOrEmpty()) params.add("clientId=$clientId")
+            if (amount != null && amount > 0) params.add("amount=$amount")
+            if (!concept.isNullOrEmpty()) params.add("concept=${android.net.Uri.encode(concept)}")
+            if (!chargeId.isNullOrEmpty()) params.add("chargeId=$chargeId")
+            return if (params.isNotEmpty()) "payment_form?" + params.joinToString("&") else "payment_form"
+        }
     }
     data object AppointmentList : NavRoutes("appointment_list")
     data object AppointmentForm : NavRoutes("appointment_form?clientId={clientId}") {

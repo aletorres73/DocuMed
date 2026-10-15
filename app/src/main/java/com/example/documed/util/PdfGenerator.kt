@@ -5,7 +5,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
-import androidx.core.content.FileProvider
 import com.example.documed.domain.model.AccountMovement
 import com.example.documed.domain.model.Client
 import com.example.documed.domain.model.MovementType
@@ -46,22 +45,29 @@ object PdfGenerator {
         // Balance Summary
         paint.textSize = 18f
         paint.isFakeBoldText = true
-        if (currentBalance > 0) {
-            paint.color = Color.RED
-            canvas.drawText("SALDO PENDIENTE (DEUDA): $${String.format(Locale.getDefault(), "%.2f", currentBalance)}", 50f, 180f, paint)
-        } else {
-            paint.color = Color.rgb(46, 125, 50) // Green
-            canvas.drawText("ESTADO DE CUENTA: AL DÍA", 50f, 180f, paint)
+        when {
+            currentBalance > 0 -> {
+                paint.color = Color.RED
+                canvas.drawText("SALDO PENDIENTE (DEUDA): $${String.format(Locale.getDefault(), "%.2f", currentBalance)}", 50f, 180f, paint)
+            }
+            currentBalance < 0 -> {
+                paint.color = Color.rgb(46, 125, 50) // Green
+                canvas.drawText("SALDO A FAVOR (CRÉDITO): $${String.format(Locale.getDefault(), "%.2f", Math.abs(currentBalance))}", 50f, 180f, paint)
+            }
+            else -> {
+                paint.color = Color.rgb(46, 125, 50) // Green
+                canvas.drawText("ESTADO DE CUENTA: AL DÍA ($0.00)", 50f, 180f, paint)
+            }
         }
 
         // Table Header
         paint.color = Color.BLACK
-        paint.textSize = 14f
+        paint.textSize = 13f
         paint.isFakeBoldText = true
         var yPos = 230f
         canvas.drawText("Fecha", 50f, yPos, paint)
-        canvas.drawText("Concepto", 150f, yPos, paint)
-        canvas.drawText("Monto", 450f, yPos, paint)
+        canvas.drawText("Concepto / Estado", 140f, yPos, paint)
+        canvas.drawText("Monto", 460f, yPos, paint)
         
         yPos += 10f
         canvas.drawLine(50f, yPos, 545f, yPos, paint)
@@ -75,25 +81,31 @@ object PdfGenerator {
             
             canvas.drawText(dateFormat.format(Date(mov.date)), 50f, yPos, paint)
             
-            // Handle long text slightly
-            val conceptText = if (mov.concept.length > 30) mov.concept.take(27) + "..." else mov.concept
-            canvas.drawText(conceptText, 150f, yPos, paint)
+            val statusLabel = if (isCharge) {
+                when (mov.status) {
+                    "PAID" -> " [PAGADO]"
+                    "PARTIAL" -> " [PARCIAL $${mov.paidAmount.toInt()}/$${mov.amount.toInt()}]"
+                    else -> " [PENDIENTE]"
+                }
+            } else ""
+
+            val fullConcept = mov.concept + statusLabel
+            val conceptText = if (fullConcept.length > 32) fullConcept.take(29) + "..." else fullConcept
+            canvas.drawText(conceptText, 140f, yPos, paint)
             
             if (isCharge) {
                 paint.color = Color.RED
-                canvas.drawText("+$${mov.amount}", 450f, yPos, paint)
+                canvas.drawText("+$${mov.amount.toInt()}", 460f, yPos, paint)
             } else {
                 paint.color = Color.rgb(46, 125, 50)
-                canvas.drawText("-$${mov.amount}", 450f, yPos, paint)
+                canvas.drawText("-$${mov.amount.toInt()}", 460f, yPos, paint)
             }
             
             paint.color = Color.BLACK
             yPos += 25f
 
             if (yPos > 800f) {
-                // To keep it simple, we don't add multiple pages in this MVP snippet, 
-                // but just cut off or you could handle pagination.
-                canvas.drawText("... (Continúa)", 50f, yPos, paint)
+                canvas.drawText("... (Continúa en siguiente página)", 50f, yPos, paint)
                 break
             }
         }

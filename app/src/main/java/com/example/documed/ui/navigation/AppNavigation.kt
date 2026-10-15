@@ -1,11 +1,20 @@
 package com.example.documed.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import com.example.documed.ui.screens.account.*
 import com.example.documed.ui.screens.appointments.*
@@ -16,15 +25,6 @@ import com.example.documed.ui.screens.evolutions.*
 import com.example.documed.ui.screens.payments.*
 import com.example.documed.ui.screens.profile.ProfileScreen
 import com.example.documed.ui.screens.profile.ProfileViewModel
-import androidx.compose.material3.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.WindowInsets
 
 @Composable
 fun AppNavigation(
@@ -163,217 +163,231 @@ fun AppNavigation(
             startDestination = NavRoutes.Dashboard.route,
             modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
         ) {
-        composable(NavRoutes.Login.route) {
-            LoginScreen(
-                viewModel = authViewModel,
-                onLoginSuccess = {
-                    navController.navigate(NavRoutes.Dashboard.route) {
-                        popUpTo(NavRoutes.Login.route) { inclusive = true }
+            composable(NavRoutes.Login.route) {
+                LoginScreen(
+                    viewModel = authViewModel,
+                    onLoginSuccess = {
+                        navController.navigate(NavRoutes.Dashboard.route) {
+                            popUpTo(NavRoutes.Login.route) { inclusive = true }
+                        }
+                    },
+                    onNavigateToRegister = {
+                        navController.navigate(NavRoutes.Register.route)
                     }
-                },
-                onNavigateToRegister = {
-                    navController.navigate(NavRoutes.Register.route)
-                }
-            )
-        }
+                )
+            }
 
-        composable(NavRoutes.Register.route) {
-            RegisterScreen(
-                viewModel = authViewModel,
-                onRegisterSuccess = {
-                    navController.navigate(NavRoutes.Dashboard.route) {
-                        popUpTo(NavRoutes.Register.route) { inclusive = true }
+            composable(NavRoutes.Register.route) {
+                RegisterScreen(
+                    viewModel = authViewModel,
+                    onRegisterSuccess = {
+                        navController.navigate(NavRoutes.Dashboard.route) {
+                            popUpTo(NavRoutes.Register.route) { inclusive = true }
+                        }
+                    },
+                    onNavigateToLogin = {
+                        navController.popBackStack()
                     }
-                },
-                onNavigateToLogin = {
-                    navController.popBackStack()
-                }
-            )
-        }
+                )
+            }
 
-        composable(NavRoutes.Dashboard.route) {
-            DashboardScreen(
-                dashboardViewModel = dashboardViewModel,
-                onNavigateToClients = { navController.navigate(NavRoutes.ClientList.route) },
-                onNavigateToNewClient = { navController.navigate(NavRoutes.ClientForm.createRoute()) },
-                onNavigateToAppointments = { navController.navigate(NavRoutes.AppointmentList.route) },
-                onNavigateToNewAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
-                onNavigateToPayments = { navController.navigate(NavRoutes.PaymentList.route) },
-                onNavigateToNewPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
-                onLogout = {
-                    authViewModel.logout()
-                    navController.navigate(NavRoutes.Login.route) {
-                        popUpTo(0) { inclusive = true }
+            composable(NavRoutes.Dashboard.route) {
+                DashboardScreen(
+                    dashboardViewModel = dashboardViewModel,
+                    onNavigateToClients = { navController.navigate(NavRoutes.ClientList.route) },
+                    onNavigateToNewClient = { navController.navigate(NavRoutes.ClientForm.createRoute()) },
+                    onNavigateToAppointments = { navController.navigate(NavRoutes.AppointmentList.route) },
+                    onNavigateToNewAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
+                    onNavigateToPayments = { navController.navigate(NavRoutes.PaymentList.route) },
+                    onNavigateToNewPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
+                    onLogout = {
+                        authViewModel.logout()
+                        navController.navigate(NavRoutes.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
                     }
-                }
-            )
-        }
+                )
+            }
 
-        composable(NavRoutes.ClientList.route) {
-            ClientListScreen(
-                viewModel = clientViewModel,
-                onClientSelected = { clientId ->
-                    navController.navigate(NavRoutes.ClientDetail.createRoute(clientId))
-                },
-                onAddClient = {
-                    navController.navigate(NavRoutes.ClientForm.createRoute())
-                },
-                onBack = { } // Sin uso en root
-            )
-        }
+            composable(NavRoutes.ClientList.route) {
+                ClientListScreen(
+                    viewModel = clientViewModel,
+                    onClientSelected = { clientId ->
+                        navController.navigate(NavRoutes.ClientDetail.createRoute(clientId))
+                    },
+                    onAddClient = {
+                        navController.navigate(NavRoutes.ClientForm.createRoute())
+                    },
+                    onBack = { } // Sin uso en root
+                )
+            }
 
-        composable(
-            route = NavRoutes.ClientForm.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId")
-            ClientFormScreen(
-                clientId = clientId,
-                viewModel = clientViewModel,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.ClientForm.route,
+                arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId")
+                ClientFormScreen(
+                    clientId = clientId,
+                    viewModel = clientViewModel,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(
-            route = NavRoutes.ClientDetail.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
-            ClientDetailScreen(
-                clientId = clientId,
-                viewModel = clientViewModel,
-                appointmentViewModel = appointmentViewModel,
-                onNavigateToEditClient = { id -> navController.navigate(NavRoutes.ClientForm.createRoute(id)) },
-                onNavigateToAccount = { id -> navController.navigate(NavRoutes.ClientAccount.createRoute(id)) },
-                onNavigateToEvolutions = { id -> navController.navigate(NavRoutes.EvolutionList.createRoute(id)) },
-                onNavigateToNewEvolution = { id -> navController.navigate(NavRoutes.EvolutionForm.createRoute(id)) },
-                onNavigateToNewPayment = { id -> navController.navigate(NavRoutes.PaymentForm.createRoute(id)) },
-                onNavigateToNewAppointment = { id -> navController.navigate(NavRoutes.AppointmentForm.createRoute(id)) },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.ClientDetail.route,
+                arguments = listOf(navArgument("clientId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+                ClientDetailScreen(
+                    clientId = clientId,
+                    viewModel = clientViewModel,
+                    appointmentViewModel = appointmentViewModel,
+                    onNavigateToEditClient = { id -> navController.navigate(NavRoutes.ClientForm.createRoute(id)) },
+                    onNavigateToAccount = { id -> navController.navigate(NavRoutes.ClientAccount.createRoute(id)) },
+                    onNavigateToEvolutions = { id -> navController.navigate(NavRoutes.EvolutionList.createRoute(id)) },
+                    onNavigateToNewEvolution = { id -> navController.navigate(NavRoutes.EvolutionForm.createRoute(id)) },
+                    onNavigateToNewAppointment = { id -> navController.navigate(NavRoutes.AppointmentForm.createRoute(id)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(
-            route = NavRoutes.ClientAccount.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
-            AccountLedgerScreen(
-                clientId = clientId,
-                viewModel = accountViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.ClientAccount.route,
+                arguments = listOf(navArgument("clientId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+                AccountLedgerScreen(
+                    clientId = clientId,
+                    viewModel = accountViewModel,
+                    onNavigateToNewPayment = { id, amount, concept, chargeId ->
+                        navController.navigate(NavRoutes.PaymentForm.createRoute(id, amount, concept, chargeId))
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(
-            route = NavRoutes.EvolutionList.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
-            EvolutionListScreen(
-                clientId = clientId,
-                evolutionViewModel = evolutionViewModel,
-                clientViewModel = clientViewModel,
-                onEvolutionSelected = { id -> navController.navigate(NavRoutes.EvolutionDetail.createRoute(clientId, id)) },
-                onAddEvolution = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId)) },
-                onBack = { navController.popBackStack() }
-            )
-        }
-        
-        composable(
-            route = NavRoutes.EvolutionDetail.route,
-            arguments = listOf(
-                navArgument("clientId") { type = NavType.StringType },
-                navArgument("evolutionId") { type = NavType.StringType }
-            )
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
-            val evolutionId = backStackEntry.arguments?.getString("evolutionId") ?: ""
-            EvolutionDetailScreen(
-                clientId = clientId,
-                evolutionId = evolutionId,
-                evolutionViewModel = evolutionViewModel,
-                clientViewModel = clientViewModel,
-                onEdit = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId, evolutionId)) },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.EvolutionList.route,
+                arguments = listOf(navArgument("clientId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+                EvolutionListScreen(
+                    clientId = clientId,
+                    evolutionViewModel = evolutionViewModel,
+                    clientViewModel = clientViewModel,
+                    onEvolutionSelected = { id -> navController.navigate(NavRoutes.EvolutionDetail.createRoute(clientId, id)) },
+                    onAddEvolution = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            
+            composable(
+                route = NavRoutes.EvolutionDetail.route,
+                arguments = listOf(
+                    navArgument("clientId") { type = NavType.StringType },
+                    navArgument("evolutionId") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+                val evolutionId = backStackEntry.arguments?.getString("evolutionId") ?: ""
+                EvolutionDetailScreen(
+                    clientId = clientId,
+                    evolutionId = evolutionId,
+                    evolutionViewModel = evolutionViewModel,
+                    clientViewModel = clientViewModel,
+                    onEdit = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId, evolutionId)) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(
-            route = NavRoutes.EvolutionForm.route,
-            arguments = listOf(
-                navArgument("clientId") { type = NavType.StringType },
-                navArgument("evolutionId") { type = NavType.StringType; nullable = true }
-            )
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
-            val evolutionId = backStackEntry.arguments?.getString("evolutionId")
-            EvolutionFormScreen(
-                clientId = clientId,
-                evolutionId = evolutionId,
-                evolutionViewModel = evolutionViewModel,
-                clientViewModel = clientViewModel,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.EvolutionForm.route,
+                arguments = listOf(
+                    navArgument("clientId") { type = NavType.StringType },
+                    navArgument("evolutionId") { type = NavType.StringType; nullable = true }
+                )
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+                val evolutionId = backStackEntry.arguments?.getString("evolutionId")
+                EvolutionFormScreen(
+                    clientId = clientId,
+                    evolutionId = evolutionId,
+                    evolutionViewModel = evolutionViewModel,
+                    clientViewModel = clientViewModel,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(NavRoutes.PaymentList.route) {
-            PaymentListScreen(
-                paymentViewModel = paymentViewModel,
-                onAddPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
-                onBack = { } // Sin uso en root
-            )
-        }
+            composable(NavRoutes.PaymentList.route) {
+                PaymentListScreen(
+                    paymentViewModel = paymentViewModel,
+                    onAddPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
+                    onBack = { } // Sin uso en root
+                )
+            }
 
-        composable(
-            route = NavRoutes.PaymentForm.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId")
-            PaymentFormScreen(
-                clientId = clientId,
-                paymentViewModel = paymentViewModel,
-                clientViewModel = clientViewModel,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.PaymentForm.route,
+                arguments = listOf(
+                    navArgument("clientId") { type = NavType.StringType; nullable = true },
+                    navArgument("amount") { type = NavType.FloatType; defaultValue = 0f },
+                    navArgument("concept") { type = NavType.StringType; nullable = true },
+                    navArgument("chargeId") { type = NavType.StringType; nullable = true }
+                )
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId")
+                val rawAmount = backStackEntry.arguments?.getFloat("amount")?.toDouble()
+                val initialAmount = if (rawAmount != null && rawAmount > 0) rawAmount else null
+                val initialConcept = backStackEntry.arguments?.getString("concept")
+                val chargeId = backStackEntry.arguments?.getString("chargeId")
+                PaymentFormScreen(
+                    clientId = clientId,
+                    initialAmount = initialAmount,
+                    initialConcept = initialConcept,
+                    initialChargeId = chargeId,
+                    paymentViewModel = paymentViewModel,
+                    clientViewModel = clientViewModel,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(NavRoutes.AppointmentList.route) {
-            AppointmentListScreen(
-                appointmentViewModel = appointmentViewModel,
-                clientViewModel = clientViewModel,
-                onAddAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
-                onBack = { } // Sin uso en root
-            )
-        }
+            composable(NavRoutes.AppointmentList.route) {
+                AppointmentListScreen(
+                    appointmentViewModel = appointmentViewModel,
+                    clientViewModel = clientViewModel,
+                    onAddAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
+                    onBack = { } // Sin uso en root
+                )
+            }
 
-        composable(
-            route = NavRoutes.AppointmentForm.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
-        ) { backStackEntry ->
-            val clientId = backStackEntry.arguments?.getString("clientId")
-            AppointmentFormScreen(
-                clientId = clientId,
-                appointmentViewModel = appointmentViewModel,
-                clientViewModel = clientViewModel,
-                onDone = { navController.popBackStack() },
-                onBack = { navController.popBackStack() }
-            )
-        }
+            composable(
+                route = NavRoutes.AppointmentForm.route,
+                arguments = listOf(navArgument("clientId") { type = NavType.StringType; nullable = true })
+            ) { backStackEntry ->
+                val clientId = backStackEntry.arguments?.getString("clientId")
+                AppointmentFormScreen(
+                    clientId = clientId,
+                    appointmentViewModel = appointmentViewModel,
+                    clientViewModel = clientViewModel,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
 
-        composable(NavRoutes.Profile.route) {
-            ProfileScreen(
-                viewModel = profileViewModel,
-                onLogout = {
-                    navController.navigate(NavRoutes.Login.route) {
-                        popUpTo(0) { inclusive = true }
+            composable(NavRoutes.Profile.route) {
+                ProfileScreen(
+                    viewModel = profileViewModel,
+                    onLogout = {
+                        navController.navigate(NavRoutes.Login.route) {
+                            popUpTo(0) { inclusive = true }
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
-}
 }

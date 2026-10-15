@@ -6,9 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -501,6 +503,9 @@ fun DeletePaymentDialog(
 @Composable
 fun PaymentFormScreen(
     clientId: String?,
+    initialAmount: Double? = null,
+    initialConcept: String? = null,
+    initialChargeId: String? = null,
     paymentViewModel: PaymentViewModel,
     clientViewModel: ClientViewModel,
     onDone: () -> Unit,
@@ -508,12 +513,17 @@ fun PaymentFormScreen(
 ) {
     val clients by clientViewModel.clients.collectAsState()
     val dict by clientViewModel.dictionary.collectAsState()
+    val isSaving by paymentViewModel.isSaving.collectAsState()
 
+    var entryType by remember { mutableStateOf(if (initialAmount != null && initialAmount > 0) "DIRECT_PAYMENT" else "SERVICE") }
     var selectedClientId by remember { mutableStateOf(clientId ?: "") }
     var selectedClientName by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
+    
+    var totalAmountText by remember { mutableStateOf("") }
+    var paidAmountText by remember { mutableStateOf(if (initialAmount != null && initialAmount > 0) initialAmount.toInt().toString() else "") }
+    var statusChoice by remember { mutableStateOf("PENDING") }
     var method by remember { mutableStateOf("Efectivo") }
-    var concept by remember { mutableStateOf("") }
+    var concept by remember { mutableStateOf(initialConcept ?: "") }
     var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     var expandedClientDropdown by remember { mutableStateOf(false) }
@@ -562,7 +572,7 @@ fun PaymentFormScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Registrar Cobro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                title = { Text("Registrar Movimiento / Cobro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
@@ -575,63 +585,36 @@ fun PaymentFormScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                modifier = Modifier.fillMaxWidth()
+            // Selector de Modo: Servicio/Cargo vs Abono Directo
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        "Monto a Cobrar",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { newValue ->
-                            if (newValue.all { it.isDigit() || it == '.' || it == ',' }) {
-                                amountText = newValue
-                            }
-                        },
-                        placeholder = { Text("0", fontSize = 32.sp) },
-                        leadingIcon = {
-                            Text(
-                                "$",
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(start = 12.dp)
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        textStyle = LocalTextStyle.current.copy(
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color.Transparent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent
-                        ),
-                        singleLine = true
-                    )
-                }
+                FilterChip(
+                    selected = entryType == "SERVICE",
+                    onClick = { entryType = "SERVICE" },
+                    label = { Text("Servicio / Cargo", fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isSaving
+                )
+                FilterChip(
+                    selected = entryType == "DIRECT_PAYMENT",
+                    onClick = { entryType = "DIRECT_PAYMENT" },
+                    label = { Text("Abono Directo", fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isSaving
+                )
             }
 
+            // Cliente Dropdown
             Text("${dict.clientLabel}:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             ExposedDropdownMenuBox(
                 expanded = expandedClientDropdown,
-                onExpandedChange = { expandedClientDropdown = !expandedClientDropdown }
+                onExpandedChange = { if (!isSaving) expandedClientDropdown = !expandedClientDropdown }
             ) {
                 OutlinedTextField(
                     value = selectedClientName.ifBlank { "Seleccionar ${dict.clientLabel}" },
@@ -643,7 +626,8 @@ fun PaymentFormScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .menuAnchor()
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    enabled = !isSaving
                 )
                 ExposedDropdownMenu(
                     expanded = expandedClientDropdown,
@@ -669,65 +653,274 @@ fun PaymentFormScreen(
                 }
             }
 
-            Text("Fecha del Cobro:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+            // Concepto
+            OutlinedTextField(
+                value = concept,
+                onValueChange = { concept = it },
+                label = { Text("Concepto / Descripción") },
+                placeholder = { Text(if (entryType == "SERVICE") "Ej: Consulta, Sesión Podología" else "Ej: Abono a Cuenta") },
+                leadingIcon = { Icon(Icons.Default.Receipt, contentDescription = null) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                enabled = !isSaving
+            )
+
+            // Si es Servicio / Cargo:
+            if (entryType == "SERVICE") {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Monto del Servicio",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = totalAmountText,
+                            onValueChange = { newValue ->
+                                if (newValue.all { it.isDigit() || it == '.' || it == ',' }) {
+                                    totalAmountText = newValue
+                                }
+                            },
+                            placeholder = { Text("0", fontSize = 28.sp) },
+                            leadingIcon = {
+                                Text(
+                                    "$",
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(start = 12.dp)
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = LocalTextStyle.current.copy(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent
+                            ),
+                            singleLine = true,
+                            enabled = !isSaving
+                        )
+                    }
+                }
+
+                Text("Estado del Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    FilterChip(
+                        selected = statusChoice == "PENDING",
+                        onClick = { statusChoice = "PENDING" },
+                        label = { Text("Pendiente", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSaving
+                    )
+                    FilterChip(
+                        selected = statusChoice == "PARTIAL",
+                        onClick = { statusChoice = "PARTIAL" },
+                        label = { Text("Parcial", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFFFECB3),
+                            selectedLabelColor = Color(0xFFE65100)
+                        ),
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSaving
+                    )
+                    FilterChip(
+                        selected = statusChoice == "PAID",
+                        onClick = { statusChoice = "PAID" },
+                        label = { Text("Pagado", fontSize = 12.sp) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFC8E6C9),
+                            selectedLabelColor = Color(0xFF2E7D32)
+                        ),
+                        modifier = Modifier.weight(1f),
+                        enabled = !isSaving
+                    )
+                }
+
+                if (statusChoice == "PARTIAL") {
+                    OutlinedTextField(
+                        value = paidAmountText,
+                        onValueChange = { newValue ->
+                            if (newValue.all { it.isDigit() || it == '.' || it == ',' }) {
+                                paidAmountText = newValue
+                            }
+                        },
+                        label = { Text("Monto Abonado Hoy ($)") },
+                        placeholder = { Text("Ej: 4000") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        enabled = !isSaving
+                    )
+                }
+
+                if (statusChoice == "PARTIAL" || statusChoice == "PAID") {
+                    Text("Medio de Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
+                            FilterChip(
+                                selected = method == m,
+                                onClick = { method = m },
+                                label = { Text(m) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.weight(1f),
+                                enabled = !isSaving
+                            )
+                        }
+                    }
+                }
+            } else {
+                // Si es Abono Directo:
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Monto a Abonar",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = paidAmountText,
+                            onValueChange = { newValue ->
+                                if (newValue.all { it.isDigit() || it == '.' || it == ',' }) {
+                                    paidAmountText = newValue
+                                }
+                            },
+                            placeholder = { Text("0", fontSize = 28.sp) },
+                            leadingIcon = {
+                                Text(
+                                    "$",
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(start = 12.dp)
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            textStyle = LocalTextStyle.current.copy(
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent
+                            ),
+                            singleLine = true,
+                            enabled = !isSaving
+                        )
+                    }
+                }
+
+                Text("Medio de Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
+                        FilterChip(
+                            selected = method == m,
+                            onClick = { method = m },
+                            label = { Text(m) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.weight(1f),
+                            enabled = !isSaving
+                        )
+                    }
+                }
+            }
+
+            // Fecha
+            Text("Fecha del Movimiento:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 value = dateFormater.format(Date(selectedDateMillis)),
                 onValueChange = {},
                 readOnly = true,
                 leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) },
                 trailingIcon = {
-                    IconButton(onClick = { showDatePicker = true }) {
+                    IconButton(
+                        onClick = { showDatePicker = true },
+                        enabled = !isSaving
+                    ) {
                         Icon(Icons.Default.Edit, contentDescription = "Cambiar fecha")
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { showDatePicker = true },
-                shape = RoundedCornerShape(12.dp)
-            )
-
-            Text("Medio de Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
-                    FilterChip(
-                        selected = method == m,
-                        onClick = { method = m },
-                        label = { Text(m) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            OutlinedTextField(
-                value = concept,
-                onValueChange = { concept = it },
-                label = { Text("Concepto") },
-                placeholder = { Text("Ej: Consulta, Abono, Tratamiento") },
-                leadingIcon = { Icon(Icons.Default.Receipt, contentDescription = null) },
-                modifier = Modifier.fillMaxWidth(),
+                    .clickable(enabled = !isSaving) { showDatePicker = true },
                 shape = RoundedCornerShape(12.dp),
-                singleLine = true
+                enabled = !isSaving
             )
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    val amount = amountText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                    if (selectedClientName.isNotBlank() && amount > 0 && concept.isNotBlank()) {
-                        paymentViewModel.addPayment(
+                    val totalAmount = totalAmountText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                    val inputPaidAmount = paidAmountText.replace(',', '.').toDoubleOrNull() ?: 0.0
+
+                    val actualTotal = if (entryType == "SERVICE") totalAmount else 0.0
+                    val actualPaid = if (entryType == "SERVICE") {
+                        when (statusChoice) {
+                            "PAID" -> totalAmount
+                            "PARTIAL" -> inputPaidAmount
+                            else -> 0.0
+                        }
+                    } else {
+                        inputPaidAmount
+                    }
+
+                    if (selectedClientName.isNotBlank() && concept.isNotBlank() && (actualTotal > 0 || actualPaid > 0)) {
+                        paymentViewModel.addServiceOrPayment(
                             clientId = selectedClientId,
                             clientName = selectedClientName,
-                            amount = amount,
+                            totalServiceAmount = actualTotal,
+                            paidAmount = actualPaid,
                             method = method,
                             concept = concept,
+                            chargeId = initialChargeId ?: "",
                             date = selectedDateMillis,
                             onDone = onDone
                         )
@@ -737,13 +930,23 @@ fun PaymentFormScreen(
                     .fillMaxWidth()
                     .height(54.dp),
                 shape = RoundedCornerShape(12.dp),
-                enabled = selectedClientName.isNotBlank() && amountText.isNotBlank() && concept.isNotBlank(),
+                enabled = selectedClientName.isNotBlank() && concept.isNotBlank() && !isSaving,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
             ) {
-                Text("Confirmar Cobro", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("Guardando...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                } else {
+                    Text("Confirmar Movimiento", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
             }
         }
     }

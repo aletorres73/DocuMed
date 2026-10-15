@@ -47,6 +47,49 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    private fun processMovementsWithAllocation(movements: List<AccountMovement>): List<AccountMovement> {
+        val payments = movements.filter { it.type == MovementType.PAYMENT }
+        val charges = movements.filter { it.type == MovementType.CHARGE }
+
+        // Map payments by parentChargeId
+        val explicitPaymentsMap = payments.filter { it.parentChargeId.isNotBlank() }
+            .groupBy { it.parentChargeId }
+            .mapValues { entry -> entry.value.sumOf { it.amount } }
+
+        // Unlinked payments fallback to FIFO allocation
+        val unlinkedPayments = payments.filter { pay ->
+            pay.parentChargeId.isBlank() || charges.none { it.movementId == pay.parentChargeId }
+        }
+        var unlinkedAvailable = unlinkedPayments.sumOf { it.amount }
+
+        val sortedCharges = charges.sortedBy { it.date }
+        val finalPaidMap = mutableMapOf<String, Double>()
+
+        for (charge in sortedCharges) {
+            val explicitPaid = explicitPaymentsMap[charge.movementId] ?: 0.0
+            val remainingChargeAmount = (charge.amount - explicitPaid).coerceAtLeast(0.0)
+
+            val fifoAllocated = minOf(unlinkedAvailable, remainingChargeAmount)
+            unlinkedAvailable = maxOf(0.0, unlinkedAvailable - fifoAllocated)
+
+            val totalPaidForCharge = explicitPaid + fifoAllocated
+            finalPaidMap[charge.movementId] = totalPaidForCharge
+        }
+
+        return movements.map { mov ->
+            if (mov.type == MovementType.CHARGE) {
+                val paid = finalPaidMap[mov.movementId] ?: 0.0
+                val status = if (paid >= mov.amount && mov.amount > 0) "PAID" else if (paid > 0) "PARTIAL" else "PENDING"
+                mov.copy(
+                    paidAmount = paid,
+                    status = status
+                )
+            } else {
+                mov.copy(status = "PAID")
+            }
+        }
+    }
+
     val uiState: StateFlow<AccountLedgerUiState> = combine(
         _tenantId,
         currentClientId
@@ -60,14 +103,15 @@ class AccountViewModel @Inject constructor(
                 clientRepository.getClients(tid),
                 accountRepository.getAccountMovements(tid, cid)
             ) { clients, movements ->
+                val processedMovements = processMovementsWithAllocation(movements)
                 val client = clients.find { it.clientId == cid }
-                val totalCharged = movements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
-                val totalPaid = movements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
-                val calculatedBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+                val totalCharged = processedMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
+                val totalPaid = processedMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
+                val calculatedBalance = totalCharged - totalPaid
 
                 AccountLedgerUiState(
                     client = client?.copy(balance = calculatedBalance),
-                    movements = movements,
+                    movements = processedMovements,
                     totalCharged = totalCharged,
                     totalPaid = totalPaid,
                     currentBalance = calculatedBalance,
@@ -85,13 +129,22 @@ class AccountViewModel @Inject constructor(
         currentClientId.value = clientId
     }
 
-    fun addCharge(amount: Double, concept: String, onDone: () -> Unit) {
+    fun addServiceMovement(
+        amount: Double,
+        concept: String,
+        status: String,
+        paidAmount: Double,
+        paymentMethod: String,
+        onDone: () -> Unit
+    ) {
         val cid = currentClientId.value
         val tid = _tenantId.value
+        val clientName = uiState.value.client?.fullName ?: "Cliente"
         if (cid.isEmpty() || amount <= 0) return
 
         viewModelScope.launch {
-            val movement = AccountMovement(
+            // 1. Crear el cargo/servicio
+            val chargeMovement = AccountMovement(
                 clientId = cid,
                 date = System.currentTimeMillis(),
                 type = MovementType.CHARGE,
@@ -99,38 +152,40 @@ class AccountViewModel @Inject constructor(
                 concept = concept,
                 method = "-"
             )
-            accountRepository.addMovement(tid, movement)
-            onDone()
-        }
-    }
+            val res = accountRepository.addMovement(tid, chargeMovement)
+            val createdChargeId = res.getOrDefault("")
 
-    fun addPayment(amount: Double, concept: String, method: String, onDone: () -> Unit) {
-        val cid = currentClientId.value
-        val tid = _tenantId.value
-        val clientName = uiState.value.client?.fullName ?: "Cliente"
-        if (cid.isEmpty() || amount <= 0) return
+            // 2. Si se realizó un abono (Parcial o Pagado), registrar el pago correspondiente vinculado por ID
+            val actualPaidAmount = when (status) {
+                "PAID" -> amount
+                "PARTIAL" -> paidAmount.coerceAtMost(amount)
+                else -> 0.0
+            }
 
-        viewModelScope.launch {
-            val movement = AccountMovement(
-                clientId = cid,
-                date = System.currentTimeMillis(),
-                type = MovementType.PAYMENT,
-                amount = amount,
-                concept = concept,
-                method = method
-            )
-            accountRepository.addMovement(tid, movement)
+            if (actualPaidAmount > 0) {
+                val paymentConcept = "Abono a $concept"
+                val paymentMovement = AccountMovement(
+                    clientId = cid,
+                    date = System.currentTimeMillis() + 10L,
+                    type = MovementType.PAYMENT,
+                    amount = actualPaidAmount,
+                    concept = paymentConcept,
+                    method = paymentMethod,
+                    parentChargeId = createdChargeId
+                )
+                accountRepository.addMovement(tid, paymentMovement)
 
-            // Registrar también en la lista global de cobros
-            val payment = Payment(
-                clientId = cid,
-                clientName = clientName,
-                date = System.currentTimeMillis(),
-                amount = amount,
-                method = method,
-                concept = concept
-            )
-            paymentRepository.addPayment(tid, payment)
+                // Registrar en la caja global
+                val globalPayment = Payment(
+                    clientId = cid,
+                    clientName = clientName,
+                    date = System.currentTimeMillis(),
+                    amount = actualPaidAmount,
+                    method = paymentMethod,
+                    concept = paymentConcept
+                )
+                paymentRepository.addPayment(tid, globalPayment)
+            }
 
             onDone()
         }

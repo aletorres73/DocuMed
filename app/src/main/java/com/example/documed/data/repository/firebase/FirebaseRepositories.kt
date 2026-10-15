@@ -411,7 +411,7 @@ class FirebaseAccountRepository @Inject constructor(
                 val snapshot = transaction.get(clientRef)
                 val currentBalance = snapshot.getDouble("balance") ?: 0.0
                 val delta = if (movement.type == MovementType.CHARGE) movement.amount else -movement.amount
-                val newBalance = (currentBalance + delta).coerceAtLeast(0.0)
+                val newBalance = currentBalance + delta
                 transaction.update(clientRef, "balance", newBalance)
             }.await()
 
@@ -446,7 +446,7 @@ class FirebaseAccountRepository @Inject constructor(
 
                 val clientSnapshot = transaction.get(clientRef)
                 val currentBalance = clientSnapshot.getDouble("balance") ?: 0.0
-                val newBalance = (currentBalance - oldDelta + newDelta).coerceAtLeast(0.0)
+                val newBalance = currentBalance - oldDelta + newDelta
 
                 transaction.set(movRef, AccountMovementDto.fromDomain(movement))
                 transaction.update(clientRef, "balance", newBalance)
@@ -481,7 +481,7 @@ class FirebaseAccountRepository @Inject constructor(
 
                 val clientSnapshot = transaction.get(clientRef)
                 val currentBalance = clientSnapshot.getDouble("balance") ?: 0.0
-                val newBalance = (currentBalance - oldDelta).coerceAtLeast(0.0)
+                val newBalance = currentBalance - oldDelta
 
                 transaction.delete(movRef)
                 transaction.update(clientRef, "balance", newBalance)

@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -218,25 +219,30 @@ fun ClientListScreen(
                                     }
                                 }
 
-                                if (client.balance > 0) {
+                                if (client.balance != 0.0) {
+                                    val isDebt = client.balance > 0
+                                    val badgeBg = if (isDebt) MaterialTheme.colorScheme.errorContainer else Color(0xFFC8E6C9)
+                                    val badgeText = if (isDebt) "Debe" else "A favor"
+                                    val textColor = if (isDebt) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
+
                                     Column(horizontalAlignment = Alignment.End) {
                                         Surface(
-                                            color = MaterialTheme.colorScheme.errorContainer,
+                                            color = badgeBg,
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "Debe",
+                                                text = badgeText,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                color = textColor,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = "$${client.balance.toInt()}",
+                                            text = "$${Math.abs(client.balance).toInt()}",
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = MaterialTheme.colorScheme.error,
+                                            color = textColor,
                                             fontSize = 15.sp
                                         )
                                     }
@@ -260,7 +266,6 @@ fun ClientDetailScreen(
     onNavigateToAccount: (String) -> Unit,
     onNavigateToEvolutions: (String) -> Unit,
     onNavigateToNewEvolution: (String) -> Unit,
-    onNavigateToNewPayment: (String) -> Unit,
     onNavigateToNewAppointment: (String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -469,8 +474,14 @@ fun ClientDetailScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
 
+                                    val (badgeBg, badgeText, badgeColor) = when {
+                                        currentClient.balance > 0 -> Triple(MaterialTheme.colorScheme.errorContainer, "Deuda: $${currentClient.balance.toInt()}", MaterialTheme.colorScheme.error)
+                                        currentClient.balance < 0 -> Triple(Color(0xFFC8E6C9), "A favor: $${Math.abs(currentClient.balance).toInt()}", Color(0xFF2E7D32))
+                                        else -> Triple(MaterialTheme.colorScheme.secondaryContainer, "Al día: $0", MaterialTheme.colorScheme.onSecondaryContainer)
+                                    }
+
                                     Surface(
-                                        color = if (currentClient.balance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
+                                        color = badgeBg,
                                         shape = RoundedCornerShape(12.dp)
                                     ) {
                                         Row(
@@ -482,13 +493,13 @@ fun ClientDetailScreen(
                                                 imageVector = if (currentClient.balance > 0) Icons.Default.AccountBalanceWallet else Icons.Default.CheckCircle,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(14.dp),
-                                                tint = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                                tint = badgeColor
                                             )
                                             Text(
-                                                text = if (currentClient.balance > 0) "Deuda: $${currentClient.balance.toInt()}" else "Al día: $0",
+                                                text = badgeText,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (currentClient.balance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                                color = badgeColor
                                             )
                                         }
                                     }
@@ -670,25 +681,14 @@ fun ClientDetailScreen(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
                             )
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            ActionCard(
-                                title = "Programar Turno",
-                                icon = Icons.Default.Event,
-                                onClick = { onNavigateToNewAppointment(clientId) },
-                                modifier = Modifier.weight(1f),
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                            ActionCard(
-                                title = "Registrar Pago",
-                                icon = Icons.Default.Payment,
-                                onClick = { onNavigateToNewPayment(clientId) },
-                                modifier = Modifier.weight(1f),
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        }
+
+                        ActionCard(
+                            title = "Programar Turno",
+                            icon = Icons.Default.Event,
+                            onClick = { onNavigateToNewAppointment(clientId) },
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
                     }
                 }
 

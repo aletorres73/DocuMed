@@ -10,17 +10,31 @@ data class AccountMovementDto(
     val type: String = "CHARGE",
     val amount: Double = 0.0,
     val concept: String = "",
-    val method: String = ""
+    val method: String = "",
+    val paidAmount: Double = 0.0,
+    val status: String = "PENDING",
+    val parentChargeId: String = ""
 ) {
     fun toDomain(): AccountMovement {
+        val movType = if (type.equals("PAYMENT", ignoreCase = true)) MovementType.PAYMENT else MovementType.CHARGE
+        val calculatedStatus = if (status.isNotBlank()) status else {
+            if (movType == MovementType.PAYMENT) "PAID"
+            else if (paidAmount >= amount && amount > 0) "PAID"
+            else if (paidAmount > 0) "PARTIAL"
+            else "PENDING"
+        }
+
         return AccountMovement(
             movementId = movementId,
             clientId = clientId,
             date = date,
-            type = if (type.equals("PAYMENT", ignoreCase = true)) MovementType.PAYMENT else MovementType.CHARGE,
+            type = movType,
             amount = amount,
             concept = concept,
-            method = method
+            method = method,
+            paidAmount = paidAmount,
+            status = calculatedStatus,
+            parentChargeId = parentChargeId
         )
     }
 
@@ -33,7 +47,10 @@ data class AccountMovementDto(
                 type = movement.type.name,
                 amount = movement.amount,
                 concept = movement.concept,
-                method = movement.method
+                method = movement.method,
+                paidAmount = movement.paidAmount,
+                status = movement.calculateStatus(),
+                parentChargeId = movement.parentChargeId
             )
         }
     }

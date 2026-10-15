@@ -344,7 +344,7 @@ class MockAccountRepository @Inject constructor(
         if (client != null) {
             val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
             val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
-            val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+            val newBalance = totalCharged - totalPaid
             clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
         }
 
@@ -364,7 +364,7 @@ class MockAccountRepository @Inject constructor(
             if (client != null) {
                 val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
                 val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
-                val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+                val newBalance = totalCharged - totalPaid
                 clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
             }
         }
@@ -381,7 +381,7 @@ class MockAccountRepository @Inject constructor(
         if (client != null) {
             val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
             val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
-            val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+            val newBalance = totalCharged - totalPaid
             clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
         }
         return Result.success(Unit)

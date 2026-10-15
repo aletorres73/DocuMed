@@ -2,8 +2,10 @@ package com.example.documed.ui.screens.account
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,12 +39,11 @@ import java.util.*
 fun AccountLedgerScreen(
     clientId: String,
     viewModel: AccountViewModel,
+    onNavigateToNewPayment: (clientId: String, amount: Double?, concept: String?, chargeId: String?) -> Unit,
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     var selectedFilterTab by remember { mutableIntStateOf(0) }
-    var showChargeDialog by remember { mutableStateOf(false) }
-    var showPaymentDialog by remember { mutableStateOf(false) }
     var editingMovement by remember { mutableStateOf<AccountMovement?>(null) }
     var deletingMovement by remember { mutableStateOf<AccountMovement?>(null) }
 
@@ -51,28 +52,6 @@ fun AccountLedgerScreen(
 
     LaunchedEffect(clientId) {
         viewModel.loadClientAccount(clientId)
-    }
-
-    if (showChargeDialog) {
-        AddChargeDialog(
-            onDismiss = { showChargeDialog = false },
-            onConfirm = { amount, concept ->
-                viewModel.addCharge(amount, concept) {
-                    showChargeDialog = false
-                }
-            }
-        )
-    }
-
-    if (showPaymentDialog) {
-        AddPaymentDialog(
-            onDismiss = { showPaymentDialog = false },
-            onConfirm = { amount, concept, method ->
-                viewModel.addPayment(amount, concept, method) {
-                    showPaymentDialog = false
-                }
-            }
-        )
     }
 
     editingMovement?.let { movement ->
@@ -153,10 +132,50 @@ fun AccountLedgerScreen(
             )
         }
     ) { padding ->
-        val movements = when (selectedFilterTab) {
-            1 -> state.movements.filter { it.type == MovementType.CHARGE }
-            2 -> state.movements.filter { it.type == MovementType.PAYMENT }
-            else -> state.movements
+        val allPayments = remember(state.movements) {
+            state.movements.filter { it.type == MovementType.PAYMENT }
+        }
+
+        val allCharges = remember(state.movements) {
+            state.movements.filter { it.type == MovementType.CHARGE }
+        }
+
+        // Determine movements to show in current tab
+        val displayMovements = when (selectedFilterTab) {
+            1 -> allCharges
+            2 -> allPayments
+            else -> {
+                // Tab "Todos": Show charges, plus payments that do not belong to any charge
+                val standalonePayments = allPayments.filter { pay ->
+                    val cleanPayConcept = pay.concept.trim().lowercase().removePrefix("abono a ").trim()
+                    pay.parentChargeId.isBlank() && allCharges.none { charge -> charge.concept.trim().lowercase() == cleanPayConcept }
+                }
+                (allCharges + standalonePayments).sortedByDescending { it.date }
+            }
+        }
+
+        val headerBg = when {
+            state.currentBalance > 0 -> MaterialTheme.colorScheme.errorContainer
+            state.currentBalance < 0 -> Color(0xFFE8F5E9)
+            else -> MaterialTheme.colorScheme.primaryContainer
+        }
+
+        val headerTitle = when {
+            state.currentBalance > 0 -> "SALDO PENDIENTE (DEUDA)"
+            state.currentBalance < 0 -> "SALDO A FAVOR (CRÉDITO)"
+            else -> "ESTADO DE CUENTA (AL DÍA)"
+        }
+
+        val headerTextColor = when {
+            state.currentBalance > 0 -> MaterialTheme.colorScheme.error
+            state.currentBalance < 0 -> Color(0xFF2E7D32)
+            else -> MaterialTheme.colorScheme.primary
+        }
+
+        val headerLabelColor = when {
+            state.currentBalance > 0 -> MaterialTheme.colorScheme.onErrorContainer
+            state.currentBalance < 0 -> Color(0xFF1B5E20)
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
         }
 
         Column(
@@ -166,9 +185,7 @@ fun AccountLedgerScreen(
         ) {
             Card(
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (state.currentBalance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-                ),
+                colors = CardDefaults.cardColors(containerColor = headerBg),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
@@ -180,17 +197,17 @@ fun AccountLedgerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = if (state.currentBalance > 0) "SALDO PENDIENTE (DEUDA)" else "ESTADO DE CUENTA (AL DÍA)",
+                        text = headerTitle,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (state.currentBalance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                        color = headerLabelColor
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "$${String.format(Locale.getDefault(), "%.2f", state.currentBalance)}",
+                        text = "$${String.format(Locale.getDefault(), "%.2f", Math.abs(state.currentBalance))}",
                         style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = if (state.currentBalance > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        color = headerTextColor
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -223,37 +240,18 @@ fun AccountLedgerScreen(
                 }
             }
 
-            Row(
+            Button(
+                onClick = { onNavigateToNewPayment(clientId, null, null, null) },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .height(52.dp)
+                    .padding(horizontal = 16.dp)
             ) {
-                Button(
-                    onClick = { showChargeDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.RemoveCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Registrar Cargo", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = { showPaymentDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32)),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Registrar Pago", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
+                Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Registrar Movimiento", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -265,21 +263,21 @@ fun AccountLedgerScreen(
                 Tab(
                     selected = selectedFilterTab == 0,
                     onClick = { selectedFilterTab = 0 },
-                    text = { Text("Todos (${state.movements.size})") }
+                    text = { Text("Todos (${displayMovements.size})") }
                 )
                 Tab(
                     selected = selectedFilterTab == 1,
                     onClick = { selectedFilterTab = 1 },
-                    text = { Text("Cargos") }
+                    text = { Text("Cargos (${allCharges.size})") }
                 )
                 Tab(
                     selected = selectedFilterTab == 2,
                     onClick = { selectedFilterTab = 2 },
-                    text = { Text("Pagos") }
+                    text = { Text("Pagos (${allPayments.size})") }
                 )
             }
 
-            if (movements.isEmpty()) {
+            if (displayMovements.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -288,7 +286,7 @@ fun AccountLedgerScreen(
                 ) {
                     DocuMedEmptyState(
                         title = "Sin movimientos registrados",
-                        subtitle = "Usa los botones superiores para registrar cargos por servicios o abonos de pago.",
+                        subtitle = "Usa el botón superior 'Registrar Movimiento' para ingresar servicios con su estado de pago o abonos a cuenta.",
                         icon = Icons.Default.ReceiptLong
                     )
                 }
@@ -298,12 +296,22 @@ fun AccountLedgerScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(movements) { mov ->
+                    items(displayMovements) { mov ->
+                        val associatedPayments = if (mov.type == MovementType.CHARGE) {
+                            val cleanChargeConcept = mov.concept.trim().lowercase()
+                            allPayments.filter { pay ->
+                                (pay.parentChargeId.isNotBlank() && pay.parentChargeId == mov.movementId) ||
+                                (pay.parentChargeId.isBlank() && pay.concept.trim().lowercase().removePrefix("abono a ").trim() == cleanChargeConcept)
+                            }
+                        } else emptyList()
+
                         AccountMovementCard(
                             movement = mov,
+                            associatedPayments = associatedPayments,
                             dateFormat = dateFormat,
                             onEdit = { editingMovement = mov },
-                            onDelete = { deletingMovement = mov }
+                            onDelete = { deletingMovement = mov },
+                            onPayCharge = { amount, concept, chargeId -> onNavigateToNewPayment(clientId, amount, concept, chargeId) }
                         )
                     }
                 }
@@ -315,15 +323,18 @@ fun AccountLedgerScreen(
 @Composable
 fun AccountMovementCard(
     movement: AccountMovement,
+    associatedPayments: List<AccountMovement> = emptyList(),
     dateFormat: SimpleDateFormat,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onPayCharge: (amount: Double, concept: String, chargeId: String) -> Unit
 ) {
     val isCharge = movement.type == MovementType.CHARGE
     val cardBg = if (isCharge) MaterialTheme.colorScheme.surface else Color(0xFFF1F8E9)
     val iconBg = if (isCharge) MaterialTheme.colorScheme.errorContainer else Color(0xFFC8E6C9)
     val iconColor = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
     var showMenu by remember { mutableStateOf(false) }
+    var isExpanded by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -332,98 +343,263 @@ fun AccountMovementCard(
         colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(iconBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isCharge) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                        contentDescription = null,
-                        tint = iconColor
-                    )
+        Column(modifier = Modifier.padding(16.dp)) {
+            // Header Row: Icon, Concept, Date, Total Amount (+ $200)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(iconBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isCharge) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                            contentDescription = null,
+                            tint = iconColor
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = movement.concept.ifEmpty { if (isCharge) "Cargo de Servicio" else "Pago Recibido" },
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "${if (isCharge) "Deuda / Servicio" else "Pago (" + movement.method + ")"} • ${dateFormat.format(Date(movement.date))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = movement.concept.ifEmpty { if (isCharge) "Cargo de Servicio" else "Pago Recibido" },
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "${if (isCharge) "+" else "-"}$${movement.amount.toInt()}",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 17.sp,
+                        color = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
                     )
-                    Text(
-                        text = "${if (isCharge) "Deuda" else "Pago (" + movement.method + ")"} • ${dateFormat.format(Date(movement.date))}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Opciones",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Editar") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onEdit()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Eliminar",
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    showMenu = false
+                                    onDelete()
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "${if (isCharge) "+" else "-"}$${movement.amount.toInt()}",
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp,
-                    color = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
+            if (isCharge) {
+                Spacer(modifier = Modifier.height(12.dp))
+                
+                // Visual Progress Bar
+                val progress = if (movement.amount > 0) (movement.paidAmount / movement.amount).toFloat().coerceIn(0f, 1f) else 0f
+                val progressColor = when (movement.status) {
+                    "PAID" -> Color(0xFF2E7D32)
+                    "PARTIAL" -> Color(0xFFE65100)
+                    else -> MaterialTheme.colorScheme.error
+                }
+
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp)),
+                    color = progressColor,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                 )
 
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                val remainingDebt = (movement.amount - movement.paidAmount).coerceAtLeast(0.0)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        when (movement.status) {
+                            "PAID" -> {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFC8E6C9)
+                                ) {
+                                    Text("PAGADO", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2E7D32), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                                Text("Abonado $${movement.paidAmount.toInt()} de $${movement.amount.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            "PARTIAL" -> {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFFFECB3)
+                                ) {
+                                    Text("PARCIAL", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE65100), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                                Text("Abonado $${movement.paidAmount.toInt()} de $${movement.amount.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            else -> {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer
+                                ) {
+                                    Text("PENDIENTE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                                Text("Abonado $0 de $${movement.amount.toInt()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    if (remainingDebt > 0) {
+                        Text(
+                            text = "Saldo: $${remainingDebt.toInt()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+
+                if (associatedPayments.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { isExpanded = !isExpanded }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isExpanded) "Ocultar abonos" else "Ver ${associatedPayments.size} abono(s) realizado(s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Opciones",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
+                    AnimatedVisibility(visible = isExpanded) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            associatedPayments.forEach { pay ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFF1F8E9),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = "• Abono (${pay.method})",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF2E7D32)
+                                            )
+                                            Text(
+                                                text = dateFormat.format(Date(pay.date)),
+                                                fontSize = 10.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Text(
+                                            text = "-$${pay.amount.toInt()}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF2E7D32)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (movement.status != "PAID") {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val abonoConcept = "Abono a ${movement.concept}"
+                    OutlinedButton(
+                        onClick = { onPayCharge(remainingDebt, abonoConcept, movement.movementId) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF2E7D32))
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Editar") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = null
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Eliminar",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            }
+                        Icon(Icons.Default.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (movement.status == "PARTIAL") "Abonar Resto ($${remainingDebt.toInt()})" else "Abonar Servicio ($${movement.amount.toInt()})",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -547,126 +723,6 @@ fun DeleteMovementDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
             ) {
                 Text("Eliminar")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
-            }
-        }
-    )
-}
-
-@Composable
-fun AddChargeDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (Double, String) -> Unit
-) {
-    var amountText by remember { mutableStateOf("") }
-    var concept by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Registrar Deuda / Cargo", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Monto del Servicio ($)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = concept,
-                    onValueChange = { concept = it },
-                    label = { Text("Concepto") },
-                    placeholder = { Text("Ej: Consulta, Sesión Podología") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: 0.0
-                    if (amount > 0 && concept.isNotBlank()) {
-                        onConfirm(amount, concept)
-                    }
-                },
-                enabled = amountText.isNotBlank() && concept.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Cargar Deuda")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancelar")
-            }
-        }
-    )
-}
-
-@Composable
-fun AddPaymentDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (Double, String, String) -> Unit
-) {
-    var amountText by remember { mutableStateOf("") }
-    var concept by remember { mutableStateOf("Abono a Cuenta Corriente") }
-    var method by remember { mutableStateOf("Efectivo") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Registrar Pago / Abono", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Monto Pagado ($)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                OutlinedTextField(
-                    value = concept,
-                    onValueChange = { concept = it },
-                    label = { Text("Concepto") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                Text("Medio de Pago:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
-                        FilterChip(
-                            selected = method == m,
-                            onClick = { method = m },
-                            label = { Text(m, fontSize = 11.sp) }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: 0.0
-                    if (amount > 0 && concept.isNotBlank()) {
-                        onConfirm(amount, concept, method)
-                    }
-                },
-                enabled = amountText.isNotBlank() && concept.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
-            ) {
-                Text("Registrar Pago")
             }
         },
         dismissButton = {

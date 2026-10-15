@@ -40,7 +40,7 @@ class DashboardViewModel @Inject constructor(
             appointmentRepository.getAppointments(tenant.tenantId),
             paymentRepository.getPayments(tenant.tenantId)
         ) { clients, appointments, payments ->
-            val pendingBalance = clients.sumOf { it.balance }
+            val pendingBalance = clients.filter { it.balance > 0 }.sumOf { it.balance }
             val monthlyRevenue = payments.sumOf { it.amount }
             val scheduledAppointments = appointments.filter { it.status == "scheduled" }.sortedBy { it.dateTime }
             val alertClients = clients.filter { it.alerts.isNotEmpty() }
