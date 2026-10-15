@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.WindowInsets
@@ -53,11 +54,22 @@ fun AppNavigation(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (currentRoute in bottomBarRoutes) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 6.dp
+                ) {
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.Home, contentDescription = "Dashboard") },
-                        label = { Text("Inicio") },
+                        label = { Text("Inicio", style = MaterialTheme.typography.labelSmall) },
                         selected = currentRoute == NavRoutes.Dashboard.route,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         onClick = {
                             navController.navigate(NavRoutes.Dashboard.route) {
                                 popUpTo(NavRoutes.Dashboard.route) { saveState = true }
@@ -68,8 +80,15 @@ fun AppNavigation(
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.DateRange, contentDescription = "Turnos") },
-                        label = { Text("Turnos") },
+                        label = { Text("Turnos", style = MaterialTheme.typography.labelSmall) },
                         selected = currentRoute == NavRoutes.AppointmentList.route,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         onClick = {
                             navController.navigate(NavRoutes.AppointmentList.route) {
                                 popUpTo(NavRoutes.Dashboard.route) { saveState = true }
@@ -80,8 +99,15 @@ fun AppNavigation(
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.Person, contentDescription = "Clientes") },
-                        label = { Text("Clientes") },
+                        label = { Text("Clientes", style = MaterialTheme.typography.labelSmall) },
                         selected = currentRoute == NavRoutes.ClientList.route,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         onClick = {
                             navController.navigate(NavRoutes.ClientList.route) {
                                 popUpTo(NavRoutes.Dashboard.route) { saveState = true }
@@ -92,8 +118,15 @@ fun AppNavigation(
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.ShoppingCart, contentDescription = "Pagos") },
-                        label = { Text("Pagos") },
+                        label = { Text("Pagos", style = MaterialTheme.typography.labelSmall) },
                         selected = currentRoute == NavRoutes.PaymentList.route,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         onClick = {
                             navController.navigate(NavRoutes.PaymentList.route) {
                                 popUpTo(NavRoutes.Dashboard.route) { saveState = true }
@@ -104,8 +137,15 @@ fun AppNavigation(
                     )
                     NavigationBarItem(
                         icon = { Icon(Icons.Filled.Settings, contentDescription = "Perfil") },
-                        label = { Text("Perfil") },
+                        label = { Text("Perfil", style = MaterialTheme.typography.labelSmall) },
                         selected = currentRoute == NavRoutes.Profile.route,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
                         onClick = {
                             navController.navigate(NavRoutes.Profile.route) {
                                 popUpTo(NavRoutes.Dashboard.route) { saveState = true }

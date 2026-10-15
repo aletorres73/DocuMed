@@ -135,4 +135,24 @@ class AccountViewModel @Inject constructor(
             onDone()
         }
     }
+
+    fun updateMovement(movement: AccountMovement, onDone: () -> Unit = {}) {
+        val tid = _tenantId.value
+        if (movement.clientId.isEmpty() || movement.movementId.isEmpty() || movement.amount <= 0) return
+
+        viewModelScope.launch {
+            accountRepository.updateMovement(tid, movement)
+            onDone()
+        }
+    }
+
+    fun deleteMovement(movement: AccountMovement, onDone: () -> Unit = {}) {
+        val tid = _tenantId.value
+        if (movement.clientId.isEmpty() || movement.movementId.isEmpty()) return
+
+        viewModelScope.launch {
+            accountRepository.deleteMovement(tid, movement.clientId, movement.movementId)
+            onDone()
+        }
+    }
 }

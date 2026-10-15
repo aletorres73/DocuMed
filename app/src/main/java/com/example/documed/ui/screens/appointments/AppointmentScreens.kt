@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,29 +18,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.Message
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonSearch
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.Client
+import com.example.documed.ui.components.DocuMedEmptyState
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.text.SimpleDateFormat
@@ -63,8 +53,7 @@ fun AppointmentListScreen(
     val context = LocalContext.current
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val dayTitleFormatter =
-        remember { DateTimeFormatter.ofPattern("EEEE dd 'de' MMMM", Locale.forLanguageTag("es")) }
+    val dayTitleFormatter = remember { DateTimeFormatter.ofPattern("EEEE dd 'de' MMMM", Locale.forLanguageTag("es")) }
 
     Scaffold(
         topBar = {
@@ -104,7 +93,7 @@ fun AppointmentListScreen(
                 onTodayClick = { appointmentViewModel.goToToday() }
             )
 
-            HorizontalDivider()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
 
             Row(
                 modifier = Modifier
@@ -133,24 +122,26 @@ fun AppointmentListScreen(
             }
 
             if (uiState.filteredAppointments.isEmpty()) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.EventBusy,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "No hay turnos programados para este día.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    DocuMedEmptyState(
+                        title = "Sin turnos programados",
+                        subtitle = "No hay turnos para este día. Presiona el botón '+' para agendar uno nuevo.",
+                        icon = Icons.Default.EventBusy,
+                        actionButton = {
+                            Button(
+                                onClick = onAddAppointment,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Agendar Turno")
+                            }
+                        }
                     )
                 }
             } else {
@@ -162,11 +153,12 @@ fun AppointmentListScreen(
                     items(uiState.filteredAppointments) { app ->
                         val isCompleted = app.status == "completed"
                         Card(
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = if (isCompleted) 0.dp else 2.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isCompleted) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+                                containerColor = if (isCompleted) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
                             ),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -195,7 +187,7 @@ fun AppointmentListScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
-                                    Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = app.clientName,
                                             fontWeight = FontWeight.Bold,
@@ -204,7 +196,6 @@ fun AppointmentListScreen(
                                             overflow = TextOverflow.Ellipsis,
                                             color = if (isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
                                         )
-                                        Spacer(modifier = Modifier.height(4.dp))
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
                                                 imageVector = Icons.Default.CalendarToday,
@@ -214,18 +205,13 @@ fun AppointmentListScreen(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "${dateFormat.format(Date(app.dateTime))} a las ${
-                                                    timeFormat.format(
-                                                        Date(app.dateTime)
-                                                    )
-                                                }",
+                                                text = "${dateFormat.format(Date(app.dateTime))} a las ${timeFormat.format(Date(app.dateTime))}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                         }
                                         if (app.notes.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = app.notes,
                                                 style = MaterialTheme.typography.bodySmall,
@@ -261,10 +247,7 @@ fun AppointmentListScreen(
                                             },
                                             modifier = Modifier
                                                 .padding(end = 4.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme.tertiaryContainer,
-                                                    CircleShape
-                                                )
+                                                .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
                                         ) {
                                             Icon(
                                                 Icons.Default.Message,
@@ -275,16 +258,9 @@ fun AppointmentListScreen(
 
                                         IconButton(
                                             onClick = {
-                                                appointmentViewModel.updateStatus(
-                                                    app.appointmentId,
-                                                    "completed"
-                                                )
+                                                appointmentViewModel.updateStatus(app.appointmentId, "completed")
                                             },
-                                            modifier = Modifier
-                                                .background(
-                                                    MaterialTheme.colorScheme.primaryContainer,
-                                                    CircleShape
-                                                )
+                                            modifier = Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                                         ) {
                                             Icon(
                                                 Icons.Default.CheckCircle,
@@ -292,18 +268,14 @@ fun AppointmentListScreen(
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
-                                        
+
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        
+
                                         IconButton(
                                             onClick = {
                                                 appointmentViewModel.deleteAppointment(app.appointmentId)
                                             },
-                                            modifier = Modifier
-                                                .background(
-                                                    MaterialTheme.colorScheme.errorContainer,
-                                                    CircleShape
-                                                )
+                                            modifier = Modifier.background(MaterialTheme.colorScheme.errorContainer, CircleShape)
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
@@ -422,22 +394,17 @@ fun DayItem(
     appointmentCount: Int,
     onClick: () -> Unit
 ) {
-    val backgroundColor =
-        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(
-            alpha = 0.3f
-        )
-    val contentColor =
-        if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    val dayName =
-        date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.forLanguageTag("es")).uppercase()
+    val backgroundColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    val contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val dayName = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.forLanguageTag("es")).uppercase()
 
     Column(
         modifier = Modifier
             .width(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(backgroundColor)
             .clickable { onClick() }
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -447,6 +414,7 @@ fun DayItem(
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = date.dayOfMonth.toString(),
             style = MaterialTheme.typography.titleMedium,
@@ -461,8 +429,7 @@ fun DayItem(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val dotColor =
-                    if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+                val dotColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                 repeat(minOf(appointmentCount, 3)) {
                     Box(
                         modifier = Modifier
@@ -508,20 +475,16 @@ fun AppointmentFormScreen(
     }
     var availableTags by remember { mutableStateOf(defaultNoteTags) }
 
-    // Flags para modales
     var showClientPickerBottomSheet by remember { mutableStateOf(false) }
 
-    // Fecha y hora seleccionada
     val calendar = remember { Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) } }
     var selectedDateMillis by remember { mutableLongStateOf(calendar.timeInMillis) }
     var selectedHour by remember { mutableIntStateOf(10) }
     var selectedMinute by remember { mutableIntStateOf(0) }
 
-    // Flags para diálogos de selección
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
-    // Formateadores
     val displayDateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
 
     LaunchedEffect(selectedClientId, clients) {
@@ -534,7 +497,6 @@ fun AppointmentFormScreen(
         }
     }
 
-    // Modal BottomSheet para búsqueda y selección de Cliente
     if (showClientPickerBottomSheet) {
         ModalBottomSheet(
             onDismissRequest = { showClientPickerBottomSheet = false },
@@ -554,7 +516,6 @@ fun AppointmentFormScreen(
         }
     }
 
-    // Material 3 DatePicker Dialog
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = selectedDateMillis
@@ -589,7 +550,6 @@ fun AppointmentFormScreen(
         }
     }
 
-    // Material 3 TimePicker Dialog
     if (showTimePicker) {
         val timePickerState = rememberTimePickerState(
             initialHour = selectedHour,
@@ -626,7 +586,7 @@ fun AppointmentFormScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Programar Turno") },
+                title = { Text("Programar Turno", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
@@ -675,7 +635,6 @@ fun AppointmentFormScreen(
 
             Text("Fecha y Horario:", fontWeight = FontWeight.SemiBold)
 
-            // Selector de Fecha y Hora
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -709,8 +668,7 @@ fun AppointmentFormScreen(
                     )
                 }
 
-                val formattedTime =
-                    String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
+                val formattedTime = String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -736,7 +694,6 @@ fun AppointmentFormScreen(
                 }
             }
 
-            // Atajos rápidos de Horarios
             Text(
                 "Horarios Frecuentes:",
                 style = MaterialTheme.typography.bodySmall,
@@ -907,9 +864,7 @@ fun ClientSelectionSheetContent(
                     Card(
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
-                                alpha = 0.5f
-                            )
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()

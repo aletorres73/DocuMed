@@ -1,5 +1,6 @@
 package com.example.documed.ui.screens.payments
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.Payment
+import com.example.documed.ui.components.DocuMedEmptyState
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.text.NumberFormat
@@ -85,7 +87,8 @@ fun PaymentListScreen(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer
                 ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
                 Column(
                     modifier = Modifier
@@ -153,7 +156,7 @@ fun PaymentListScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     singleLine = true
                 )
 
@@ -184,26 +187,25 @@ fun PaymentListScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .weight(1f),
+                        .weight(1f)
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.MoneyOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = if (searchQuery.isNotBlank() || selectedMethodFilter != "Todos")
-                                "No se encontraron cobros con estos filtros."
-                            else
-                                "Aún no hay cobros registrados.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    DocuMedEmptyState(
+                        title = if (searchQuery.isNotBlank() || selectedMethodFilter != "Todos") "Sin resultados de cobro" else "Aún no hay cobros registrados",
+                        subtitle = if (searchQuery.isNotBlank() || selectedMethodFilter != "Todos") "Prueba modificando la búsqueda o el filtro de medio de pago." else "Presiona 'Nuevo Cobro' para registrar la primera entrada en caja.",
+                        icon = Icons.Default.MoneyOff,
+                        actionButton = {
+                            Button(
+                                onClick = onAddPayment,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Registrar Cobro")
+                            }
+                        }
+                    )
                 }
             } else {
                 LazyColumn(
@@ -235,8 +237,9 @@ private fun PaymentCardItem(
     }
 
     Card(
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -269,7 +272,8 @@ private fun PaymentCardItem(
                     Text(
                         text = pay.clientName,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = pay.concept,
@@ -359,7 +363,7 @@ fun PaymentFormScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Registrar Cobro") },
+                title = { Text("Registrar Cobro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Atrás")
@@ -375,8 +379,6 @@ fun PaymentFormScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-
-            // Amount Input Card
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -427,7 +429,6 @@ fun PaymentFormScreen(
                 }
             }
 
-            // Selector de Cliente (ExposedDropdownMenuBox)
             Text("${dict.clientLabel}:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             ExposedDropdownMenuBox(
                 expanded = expandedClientDropdown,
@@ -469,7 +470,6 @@ fun PaymentFormScreen(
                 }
             }
 
-            // Selector de Fecha
             Text("Fecha del Cobro:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 value = dateFormater.format(Date(selectedDateMillis)),
@@ -487,7 +487,6 @@ fun PaymentFormScreen(
                 shape = RoundedCornerShape(12.dp)
             )
 
-            // Medio de Pago
             Text("Medio de Pago:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -507,7 +506,6 @@ fun PaymentFormScreen(
                 }
             }
 
-            // Concepto
             OutlinedTextField(
                 value = concept,
                 onValueChange = { concept = it },

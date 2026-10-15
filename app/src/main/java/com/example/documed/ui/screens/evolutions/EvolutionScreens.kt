@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,13 +18,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.HistoryEdu
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,15 +35,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
+import com.example.documed.ui.components.DocuMedEmptyState
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.ui.screens.clients.ClientViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
-
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Warning
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,7 +64,7 @@ fun EvolutionListScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text(dict.evolutionLabel, fontWeight = FontWeight.Bold) },
+                title = { Text(dict.evolutionLabel, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -91,24 +83,27 @@ fun EvolutionListScreen(
         }
     ) { padding ->
         if (evolutions.isEmpty()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(padding)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.HistoryEdu,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "Aún no hay registros en esta ${dict.evolutionLabel.lowercase()}.",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                DocuMedEmptyState(
+                    title = "Sin registros en ${dict.evolutionLabel}",
+                    subtitle = "Agrega el primer registro clínico o de evolución para este paciente.",
+                    icon = Icons.Default.HistoryEdu,
+                    actionButton = {
+                        Button(
+                            onClick = onAddEvolution,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.PostAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Nueva Entrada")
+                        }
+                    }
                 )
             }
         } else {
@@ -121,9 +116,9 @@ fun EvolutionListScreen(
             ) {
                 items(evolutions) { evo ->
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(20.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -186,7 +181,6 @@ fun EvolutionListScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             
-                            // Mostrar una vista previa de las notas si hay muchas
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = evo.notes,
@@ -258,7 +252,7 @@ fun EvolutionDetailScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Detalle de Registro") },
+                title = { Text("Detalle de Registro", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -295,7 +289,6 @@ fun EvolutionDetailScreen(
                 verticalArrangement = Arrangement.Top,
                 contentPadding = PaddingValues(top = 24.dp, bottom = 48.dp)
             ) {
-                // Hero Section
                 item {
                     Column(modifier = Modifier.padding(bottom = 24.dp)) {
                         Text(
@@ -332,7 +325,6 @@ fun EvolutionDetailScreen(
                     )
                 }
 
-                // Notes Section (No redundant heading, just the content speaking for itself)
                 if (evo.notes.isNotBlank()) {
                     item {
                         Text(
@@ -345,7 +337,6 @@ fun EvolutionDetailScreen(
                     }
                 }
 
-                // Metrics Section
                 if (evo.metrics.isNotEmpty()) {
                     item {
                         Column(modifier = Modifier.padding(bottom = 32.dp)) {
@@ -384,7 +375,6 @@ fun EvolutionDetailScreen(
                     }
                 }
 
-                // Visuals Section
                 if (evo.images.isNotEmpty()) {
                     item {
                         Column {
@@ -422,7 +412,6 @@ fun EvolutionDetailScreen(
         }
     }
 
-    // Modal de confirmación de eliminación
     if (showDeleteConfirm && evolution != null) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirm = false },
@@ -460,7 +449,6 @@ fun EvolutionDetailScreen(
         )
     }
 
-    // Visor de fotos a pantalla completa
     selectedFullscreenImageUrl?.let { url ->
         Dialog(
             onDismissRequest = { selectedFullscreenImageUrl = null },
@@ -518,7 +506,6 @@ fun EvolutionFormScreen(
     val metricsMap = remember { mutableStateMapOf<String, Any>() }
 
     val selectedImageUris = remember { mutableStateListOf<String>() }
-    // En modo edición mostramos las fotos que ya existían
     val existingImages = remember { mutableStateListOf<com.example.documed.domain.model.EvolutionImage>() }
     
     var showImageSourceDialog by remember { mutableStateOf(false) }
@@ -539,7 +526,6 @@ fun EvolutionFormScreen(
         }
     }
 
-    // Launcher de Galería Múltiple
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris ->
@@ -551,7 +537,6 @@ fun EvolutionFormScreen(
         }
     }
 
-    // Launcher de Cámara
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
@@ -563,7 +548,6 @@ fun EvolutionFormScreen(
         }
     }
 
-    // Launcher de Permiso de Cámara
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -579,10 +563,7 @@ fun EvolutionFormScreen(
     }
 
     val launchCameraWithPermission = {
-        val permissionCheck = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.CAMERA
-        )
+        val permissionCheck = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA)
         if (permissionCheck == PackageManager.PERMISSION_GRANTED) {
             val uri = createTempImageUri(context)
             tempCameraUri = uri
@@ -599,7 +580,7 @@ fun EvolutionFormScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Nueva Entrada") },
+                title = { Text("Nueva Entrada", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -691,7 +672,6 @@ fun EvolutionFormScreen(
                 }
             }
 
-            // Sección de Fotos Adjuntas
             Text("Fotografías / Registro Visual (Opcional)", fontWeight = FontWeight.SemiBold)
 
             if (existingImages.isNotEmpty() || selectedImageUris.isNotEmpty()) {
@@ -699,7 +679,6 @@ fun EvolutionFormScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // Mostrar fotos que ya estaban guardadas
                     items(existingImages) { img ->
                         Box(
                             modifier = Modifier
@@ -730,7 +709,6 @@ fun EvolutionFormScreen(
                             }
                         }
                     }
-                    // Mostrar fotos nuevas seleccionadas
                     itemsIndexed(selectedImageUris) { index, uriStr ->
                         Box(
                             modifier = Modifier
@@ -787,9 +765,6 @@ fun EvolutionFormScreen(
                         }
                         
                         if (originalEvolution != null) {
-                            // Estamos en modo edición
-                            // Pasamos tanto las imágenes que mantuvimos (las que no borramos de existingImages)
-                            // Como las nuevas URIs (selectedImageUris)
                             val updatedEvo = originalEvolution!!.copy(images = existingImages.toList())
                             
                             evolutionViewModel.updateEvolution(
@@ -803,7 +778,6 @@ fun EvolutionFormScreen(
                                 onDone = onDone
                             )
                         } else {
-                            // Modo creación normal
                             evolutionViewModel.addEvolution(
                                 clientId = clientId,
                                 reason = reason,
@@ -836,7 +810,6 @@ fun EvolutionFormScreen(
         }
     }
 
-    // Modal de Selección de Origen de Imagen (Cámara vs Galería)
     if (showImageSourceDialog) {
         AlertDialog(
             onDismissRequest = { showImageSourceDialog = false },

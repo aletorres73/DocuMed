@@ -392,6 +392,78 @@ class FirebaseAccountRepository @Inject constructor(
             Result.failure(e)
         }
     }
+
+    override suspend fun updateMovement(tenantId: String, movement: AccountMovement): Result<Unit> {
+        return try {
+            val movRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(movement.clientId)
+                .collection("account_movements")
+                .document(movement.movementId)
+
+            val clientRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(movement.clientId)
+
+            firestore.runTransaction { transaction ->
+                val movSnapshot = transaction.get(movRef)
+                val oldDto = movSnapshot.toObject(AccountMovementDto::class.java)
+                val oldDelta = if (oldDto != null) {
+                    if (oldDto.type.equals("CHARGE", ignoreCase = true)) oldDto.amount else -oldDto.amount
+                } else 0.0
+
+                val newDelta = if (movement.type == MovementType.CHARGE) movement.amount else -movement.amount
+
+                val clientSnapshot = transaction.get(clientRef)
+                val currentBalance = clientSnapshot.getDouble("balance") ?: 0.0
+                val newBalance = (currentBalance - oldDelta + newDelta).coerceAtLeast(0.0)
+
+                transaction.set(movRef, AccountMovementDto.fromDomain(movement))
+                transaction.update(clientRef, "balance", newBalance)
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun deleteMovement(tenantId: String, clientId: String, movementId: String): Result<Unit> {
+        return try {
+            val movRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .collection("account_movements")
+                .document(movementId)
+
+            val clientRef = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+
+            firestore.runTransaction { transaction ->
+                val movSnapshot = transaction.get(movRef)
+                val oldDto = movSnapshot.toObject(AccountMovementDto::class.java)
+                val oldDelta = if (oldDto != null) {
+                    if (oldDto.type.equals("CHARGE", ignoreCase = true)) oldDto.amount else -oldDto.amount
+                } else 0.0
+
+                val clientSnapshot = transaction.get(clientRef)
+                val currentBalance = clientSnapshot.getDouble("balance") ?: 0.0
+                val newBalance = (currentBalance - oldDelta).coerceAtLeast(0.0)
+
+                transaction.delete(movRef)
+                transaction.update(clientRef, "balance", newBalance)
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
 @Singleton

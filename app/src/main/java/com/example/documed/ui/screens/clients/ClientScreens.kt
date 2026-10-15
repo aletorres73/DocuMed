@@ -34,6 +34,7 @@ import androidx.core.content.FileProvider
 import coil.compose.AsyncImage
 import com.example.documed.domain.model.Client
 import com.example.documed.ui.components.AlertBadge
+import com.example.documed.ui.components.DocuMedEmptyState
 import com.example.documed.ui.components.DocuMedTopBar
 import com.example.documed.util.AppLogger
 import java.io.File
@@ -56,7 +57,8 @@ fun ClientListScreen(
             DocuMedTopBar(
                 title = {
                     Text(
-                        dict.clientPluralLabel, fontWeight = FontWeight.Bold,
+                        dict.clientPluralLabel,
+                        fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge
                     )
                 }
@@ -86,35 +88,44 @@ fun ClientListScreen(
                     onValueChange = { viewModel.onSearchQueryChange(it) },
                     placeholder = { Text("Buscar por nombre, teléfono o DNI...") },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Limpiar")
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
-                            alpha = 0.5f
-                        )
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                     )
                 )
             }
 
             if (clients.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.GroupOff,
-                        contentDescription = null,
-                        modifier = Modifier.size(64.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "No se encontraron ${dict.clientPluralLabel.lowercase()}.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    DocuMedEmptyState(
+                        title = "No se encontraron ${dict.clientPluralLabel.lowercase()}",
+                        subtitle = if (query.isNotBlank()) "Intenta buscar con otros términos" else "Agrega un paciente para comenzar el historial",
+                        icon = Icons.Default.GroupOff,
+                        actionButton = {
+                            Button(
+                                onClick = onAddClient,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Registrar ${dict.clientLabel}")
+                            }
+                        }
                     )
                 }
             } else {
@@ -124,9 +135,10 @@ fun ClientListScreen(
                 ) {
                     items(clients) { client ->
                         Card(
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -162,18 +174,19 @@ fun ClientListScreen(
                                         } else {
                                             Text(
                                                 text = client.fullName.take(1).uppercase(),
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.ExtraBold,
                                                 fontSize = 20.sp,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
                                         }
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
-                                    Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = client.fullName,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 16.sp
+                                            fontSize = 16.sp,
+                                            color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
                                             text = "Tel: ${client.phone.ifEmpty { "Sin teléfono" }}",
@@ -181,18 +194,24 @@ fun ClientListScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         if (client.alerts.isNotEmpty()) {
-                                            Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 client.alerts.take(2).forEach { alert ->
                                                     AlertBadge(alertText = alert)
                                                 }
                                                 if (client.alerts.size > 2) {
-                                                    Text(
-                                                        text = "+${client.alerts.size - 2}",
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.error,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = MaterialTheme.colorScheme.errorContainer
+                                                    ) {
+                                                        Text(
+                                                            text = "+${client.alerts.size - 2}",
+                                                            fontSize = 10.sp,
+                                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -210,17 +229,15 @@ fun ClientListScreen(
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.padding(
-                                                    horizontal = 6.dp,
-                                                    vertical = 2.dp
-                                                )
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = "$${client.balance.toInt()}",
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.error
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontSize = 15.sp
                                         )
                                     }
                                 }
@@ -269,7 +286,6 @@ fun ClientDetailScreen(
         client = viewModel.getClientById(clientId)
     }
 
-    // Launchers de Galería y Cámara para Foto de Perfil
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -330,7 +346,7 @@ fun ClientDetailScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text("Perfil de ${dict.clientLabel}") },
+                title = { Text("Perfil de ${dict.clientLabel}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -362,16 +378,11 @@ fun ClientDetailScreen(
                 contentPadding = PaddingValues(bottom = 32.dp)
             ) {
                 item {
-                    // Tarjeta Principal del Cliente Rediseñada (frontend-design: Minimalista, Asimétrica & Con Aire)
+                    // Tarjeta Principal del Cliente
                     Card(
                         shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        ),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -380,19 +391,16 @@ fun ClientDetailScreen(
                                 .fillMaxWidth()
                                 .padding(24.dp)
                         ) {
-                            // Cabecera Asimétrica Horizontal (Avatar + Nombre + Insignia de Saldo)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Avatar 80dp (Contenedor externo sin clip para que la insignia no se corte)
                                 Box(
                                     modifier = Modifier
                                         .size(80.dp)
                                         .clickable { showImageSourceDialog = true },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    // Círculo del Avatar con recorte independiente
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -428,7 +436,6 @@ fun ClientDetailScreen(
                                         }
                                     }
 
-                                    // Insignia de cámara por fuera del corte del círculo del avatar
                                     if (!isUploadingPhoto) {
                                         Box(
                                             modifier = Modifier
@@ -451,7 +458,6 @@ fun ClientDetailScreen(
 
                                 Spacer(modifier = Modifier.width(20.dp))
 
-                                // Nombre & Insignia
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -496,7 +502,7 @@ fun ClientDetailScreen(
                             )
                             Spacer(modifier = Modifier.height(20.dp))
 
-                            // Bloque Unificado de Contacto e Identificación (Ancho Completo sin Cortes de Texto)
+                            // Contacto e Identificación
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
@@ -506,7 +512,6 @@ fun ClientDetailScreen(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    // Fila Teléfono
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             modifier = Modifier
@@ -545,7 +550,6 @@ fun ClientDetailScreen(
                                         thickness = 1.dp
                                     )
 
-                                    // Fila DNI / Cédula
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             modifier = Modifier
@@ -606,9 +610,7 @@ fun ClientDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Action Grid
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Destacada: Cuenta Corriente
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -641,9 +643,7 @@ fun ClientDetailScreen(
                                         Text(
                                             text = "Ver historial de cargos, pagos y saldos",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(
-                                                alpha = 0.8f
-                                            )
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                                         )
                                     }
                                 }
@@ -710,7 +710,8 @@ fun ClientDetailScreen(
                             pendingAppointments.forEach { app ->
                                 Card(
                                     shape = RoundedCornerShape(16.dp),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -776,10 +777,7 @@ fun ClientDetailScreen(
                                                 },
                                                 modifier = Modifier
                                                     .padding(end = 4.dp)
-                                                    .background(
-                                                        MaterialTheme.colorScheme.tertiaryContainer,
-                                                        CircleShape
-                                                    )
+                                                    .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
                                             ) {
                                                 Icon(
                                                     Icons.Default.Message,
@@ -796,10 +794,7 @@ fun ClientDetailScreen(
                                                     )
                                                 },
                                                 modifier = Modifier
-                                                    .background(
-                                                        MaterialTheme.colorScheme.primaryContainer,
-                                                        CircleShape
-                                                    )
+                                                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
                                             ) {
                                                 Icon(
                                                     Icons.Default.CheckCircle,
@@ -815,10 +810,7 @@ fun ClientDetailScreen(
                                                     appointmentViewModel.deleteAppointment(app.appointmentId)
                                                 },
                                                 modifier = Modifier
-                                                    .background(
-                                                        MaterialTheme.colorScheme.errorContainer,
-                                                        CircleShape
-                                                    )
+                                                    .background(MaterialTheme.colorScheme.errorContainer, CircleShape)
                                             ) {
                                                 Icon(
                                                     Icons.Default.Delete,
@@ -837,7 +829,6 @@ fun ClientDetailScreen(
         }
     }
 
-    // Modal de Confirmación de Eliminación de Cliente
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { if (!isDeleting) showDeleteConfirm = false },
@@ -875,7 +866,6 @@ fun ClientDetailScreen(
         )
     }
 
-    // Modal de Selección de Origen de Imagen para Foto de Perfil
     if (showImageSourceDialog) {
         AlertDialog(
             onDismissRequest = { showImageSourceDialog = false },
@@ -1026,7 +1016,7 @@ fun ClientFormScreen(
     Scaffold(
         topBar = {
             DocuMedTopBar(
-                title = { Text(if (clientId.isNullOrEmpty()) dict.newClientTitle else "Editar ${dict.clientLabel}") },
+                title = { Text(if (clientId.isNullOrEmpty()) dict.newClientTitle else "Editar ${dict.clientLabel}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
@@ -1042,7 +1032,6 @@ fun ClientFormScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Sección de Foto de Perfil en Formulario
             Box(
                 modifier = Modifier
                     .size(90.dp)

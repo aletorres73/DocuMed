@@ -333,6 +333,42 @@ class MockAccountRepository @Inject constructor(
 
         return Result.success(newId)
     }
+
+    override suspend fun updateMovement(tenantId: String, movement: AccountMovement): Result<Unit> {
+        val currentMap = movementsMap.value.toMutableMap()
+        val clientMovements = (currentMap[movement.clientId] ?: emptyList()).toMutableList()
+        val index = clientMovements.indexOfFirst { it.movementId == movement.movementId }
+        if (index >= 0) {
+            clientMovements[index] = movement
+            currentMap[movement.clientId] = clientMovements
+            movementsMap.value = currentMap
+
+            val client = clientRepository.getClientById(tenantId, movement.clientId).getOrNull()
+            if (client != null) {
+                val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
+                val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
+                val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+                clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
+            }
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteMovement(tenantId: String, clientId: String, movementId: String): Result<Unit> {
+        val currentMap = movementsMap.value.toMutableMap()
+        val clientMovements = (currentMap[clientId] ?: emptyList()).filterNot { it.movementId == movementId }.toMutableList()
+        currentMap[clientId] = clientMovements
+        movementsMap.value = currentMap
+
+        val client = clientRepository.getClientById(tenantId, clientId).getOrNull()
+        if (client != null) {
+            val totalCharged = clientMovements.filter { it.type == MovementType.CHARGE }.sumOf { it.amount }
+            val totalPaid = clientMovements.filter { it.type == MovementType.PAYMENT }.sumOf { it.amount }
+            val newBalance = (totalCharged - totalPaid).coerceAtLeast(0.0)
+            clientRepository.saveClient(tenantId, client.copy(balance = newBalance))
+        }
+        return Result.success(Unit)
+    }
 }
 
 @Singleton

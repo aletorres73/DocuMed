@@ -1,5 +1,8 @@
 package com.example.documed.ui.screens.account
 
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,17 +18,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.example.documed.domain.model.AccountMovement
 import com.example.documed.domain.model.MovementType
+import com.example.documed.ui.components.DocuMedEmptyState
 import com.example.documed.ui.components.DocuMedTopBar
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.FileProvider
-import android.content.Intent
-import android.widget.Toast
 import com.example.documed.util.PdfGenerator
 import java.text.SimpleDateFormat
 import java.util.*
@@ -38,9 +40,11 @@ fun AccountLedgerScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
-    var selectedFilterTab by remember { mutableIntStateOf(0) } // 0: Todos, 1: Cargos, 2: Pagos
+    var selectedFilterTab by remember { mutableIntStateOf(0) }
     var showChargeDialog by remember { mutableStateOf(false) }
     var showPaymentDialog by remember { mutableStateOf(false) }
+    var editingMovement by remember { mutableStateOf<AccountMovement?>(null) }
+    var deletingMovement by remember { mutableStateOf<AccountMovement?>(null) }
 
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
     val context = LocalContext.current
@@ -49,7 +53,6 @@ fun AccountLedgerScreen(
         viewModel.loadClientAccount(clientId)
     }
 
-    // Diálogo de Registro de Cargo (Deuda)
     if (showChargeDialog) {
         AddChargeDialog(
             onDismiss = { showChargeDialog = false },
@@ -61,13 +64,36 @@ fun AccountLedgerScreen(
         )
     }
 
-    // Diálogo de Registro de Pago
     if (showPaymentDialog) {
         AddPaymentDialog(
             onDismiss = { showPaymentDialog = false },
             onConfirm = { amount, concept, method ->
                 viewModel.addPayment(amount, concept, method) {
                     showPaymentDialog = false
+                }
+            }
+        )
+    }
+
+    editingMovement?.let { movement ->
+        EditMovementDialog(
+            movement = movement,
+            onDismiss = { editingMovement = null },
+            onConfirm = { updatedMovement ->
+                viewModel.updateMovement(updatedMovement) {
+                    editingMovement = null
+                }
+            }
+        )
+    }
+
+    deletingMovement?.let { movement ->
+        DeleteMovementDialog(
+            movement = movement,
+            onDismiss = { deletingMovement = null },
+            onConfirm = {
+                viewModel.deleteMovement(movement) {
+                    deletingMovement = null
                 }
             }
         )
@@ -81,12 +107,11 @@ fun AccountLedgerScreen(
                         Text(
                             text = "Cuenta Corriente",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
                             text = state.client?.fullName ?: "Cargando...",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -126,7 +151,8 @@ fun AccountLedgerScreen(
                     }
                 }
             )
-        },    ) { padding ->
+        }
+    ) { padding ->
         val movements = when (selectedFilterTab) {
             1 -> state.movements.filter { it.type == MovementType.CHARGE }
             2 -> state.movements.filter { it.type == MovementType.PAYMENT }
@@ -138,12 +164,13 @@ fun AccountLedgerScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Header con Tarjeta de Saldo y Totales
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (state.currentBalance > 0) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
                 ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
@@ -154,14 +181,14 @@ fun AccountLedgerScreen(
                 ) {
                     Text(
                         text = if (state.currentBalance > 0) "SALDO PENDIENTE (DEUDA)" else "ESTADO DE CUENTA (AL DÍA)",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (state.currentBalance > 0) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "$${String.format(Locale.getDefault(), "%.2f", state.currentBalance)}",
-                        fontSize = 32.sp,
+                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = if (state.currentBalance > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
@@ -175,17 +202,19 @@ fun AccountLedgerScreen(
                         horizontalArrangement = Arrangement.SpaceAround
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Total Cargado", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Total Cargado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "$${String.format(Locale.getDefault(), "%.0f", state.totalCharged)}",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Total Pagado", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Total Pagado", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 text = "$${String.format(Locale.getDefault(), "%.0f", state.totalPaid)}",
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF2E7D32)
                             )
@@ -194,7 +223,6 @@ fun AccountLedgerScreen(
                 }
             }
 
-            // Botones de Acción (Añadir Cargo vs Añadir Pago)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,7 +258,6 @@ fun AccountLedgerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Filtros Tab
             TabRow(
                 selectedTabIndex = selectedFilterTab,
                 containerColor = MaterialTheme.colorScheme.surface
@@ -252,28 +279,18 @@ fun AccountLedgerScreen(
                 )
             }
 
-            // Lista de Movimientos
             if (movements.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(16.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.ReceiptLong,
-                            contentDescription = null,
-                            modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "No hay movimientos registrados en la cuenta corriente.",
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    DocuMedEmptyState(
+                        title = "Sin movimientos registrados",
+                        subtitle = "Usa los botones superiores para registrar cargos por servicios o abonos de pago.",
+                        icon = Icons.Default.ReceiptLong
+                    )
                 }
             } else {
                 LazyColumn(
@@ -282,7 +299,12 @@ fun AccountLedgerScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(movements) { mov ->
-                        AccountMovementCard(movement = mov, dateFormat = dateFormat)
+                        AccountMovementCard(
+                            movement = mov,
+                            dateFormat = dateFormat,
+                            onEdit = { editingMovement = mov },
+                            onDelete = { deletingMovement = mov }
+                        )
                     }
                 }
             }
@@ -293,16 +315,20 @@ fun AccountLedgerScreen(
 @Composable
 fun AccountMovementCard(
     movement: AccountMovement,
-    dateFormat: SimpleDateFormat
+    dateFormat: SimpleDateFormat,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val isCharge = movement.type == MovementType.CHARGE
     val cardBg = if (isCharge) MaterialTheme.colorScheme.surface else Color(0xFFF1F8E9)
     val iconBg = if (isCharge) MaterialTheme.colorScheme.errorContainer else Color(0xFFC8E6C9)
     val iconColor = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
+    var showMenu by remember { mutableStateOf(false) }
 
     Card(
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = cardBg),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -328,11 +354,12 @@ fun AccountMovementCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = movement.concept.ifEmpty { if (isCharge) "Cargo de Servicio" else "Pago Recibido" },
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${if (isCharge) "Deuda" else "Pago (" + movement.method + ")"} • ${dateFormat.format(Date(movement.date))}",
@@ -342,14 +369,192 @@ fun AccountMovementCard(
                 }
             }
 
-            Text(
-                text = "${if (isCharge) "+" else "-"}$${movement.amount.toInt()}",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 16.sp,
-                color = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "${if (isCharge) "+" else "-"}$${movement.amount.toInt()}",
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp,
+                    color = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
+                )
+
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Opciones",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Editar") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Eliminar",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+fun EditMovementDialog(
+    movement: AccountMovement,
+    onDismiss: () -> Unit,
+    onConfirm: (AccountMovement) -> Unit
+) {
+    val isCharge = movement.type == MovementType.CHARGE
+    var amountText by remember { mutableStateOf(if (movement.amount > 0) movement.amount.toInt().toString() else "") }
+    var concept by remember { mutableStateOf(movement.concept) }
+    var method by remember { mutableStateOf(if (movement.method.isNotBlank() && movement.method != "-") movement.method else "Efectivo") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (isCharge) "Editar Cargo / Deuda" else "Editar Pago / Abono",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Monto ($)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = concept,
+                    onValueChange = { concept = it },
+                    label = { Text("Concepto") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                if (!isCharge) {
+                    Text("Medio de Pago:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
+                            FilterChip(
+                                selected = method == m,
+                                onClick = { method = m },
+                                label = { Text(m, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amount = amountText.toDoubleOrNull() ?: 0.0
+                    if (amount > 0 && concept.isNotBlank()) {
+                        val updated = movement.copy(
+                            amount = amount,
+                            concept = concept,
+                            method = if (isCharge) "-" else method
+                        )
+                        onConfirm(updated)
+                    }
+                },
+                enabled = amountText.isNotBlank() && concept.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isCharge) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
+                )
+            ) {
+                Text("Guardar Cambios")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+fun DeleteMovementDialog(
+    movement: AccountMovement,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val isCharge = movement.type == MovementType.CHARGE
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = {
+            Text(
+                text = if (isCharge) "Eliminar Cargo" else "Eliminar Pago",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = "¿Estás seguro de que deseas eliminar este ${if (isCharge) "cargo" else "pago"} de $${movement.amount.toInt()} (${movement.concept})? Esta acción recalculará el saldo del cliente."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Eliminar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
 }
 
 @Composable
