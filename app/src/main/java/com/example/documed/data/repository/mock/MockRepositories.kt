@@ -368,3 +368,44 @@ class MockAppointmentRepository @Inject constructor() : AppointmentRepository {
         return Result.success(Unit)
     }
 }
+
+@Singleton
+class MockUserRepository @Inject constructor() : UserRepository {
+    private val usersMap = MutableStateFlow<Map<String, User>>(
+        mapOf(
+            "owner_123" to User(
+                uid = "owner_123",
+                name = "Dr. Alejandro",
+                lastName = "Martínez",
+                email = "alejandro.martinez@documed.com",
+                isNewUser = false,
+                isEmailVerified = true,
+                activePlanTier = "professional",
+                appType = "documed"
+            )
+        )
+    )
+
+    override fun observeUserProfile(uid: String): Flow<User?> {
+        return usersMap.map { map -> map[uid] }
+    }
+
+    override suspend fun getUserProfile(uid: String): Result<User?> {
+        return Result.success(usersMap.value[uid])
+    }
+
+    override suspend fun saveUserProfile(user: User): Result<Unit> {
+        val current = usersMap.value.toMutableMap()
+        current[user.uid] = user
+        usersMap.value = current
+        return Result.success(Unit)
+    }
+
+    override suspend fun updateUserProfile(uid: String, name: String, lastName: String): Result<Unit> {
+        val current = usersMap.value.toMutableMap()
+        val existing = current[uid] ?: User(uid = uid)
+        current[uid] = existing.copy(name = name, lastName = lastName)
+        usersMap.value = current
+        return Result.success(Unit)
+    }
+}

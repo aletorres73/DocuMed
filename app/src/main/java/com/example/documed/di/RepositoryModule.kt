@@ -1,6 +1,6 @@
 package com.example.documed.di
 
-import com.example.documed.data.repository.mock.*
+import com.example.documed.data.repository.firebase.*
 import com.example.documed.domain.repository.*
 import dagger.Binds
 import dagger.Module
@@ -15,48 +15,54 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindAuthRepository(
-        impl: MockAuthRepository
+        impl: FirebaseAuthRepository
     ): AuthRepository
 
     @Binds
     @Singleton
     abstract fun bindTenantRepository(
-        impl: MockTenantRepository
+        impl: FirebaseTenantRepository
     ): TenantRepository
 
     @Binds
     @Singleton
     abstract fun bindClientRepository(
-        impl: MockClientRepository
+        impl: FirebaseClientRepository
     ): ClientRepository
 
     @Binds
     @Singleton
     abstract fun bindEvolutionRepository(
-        impl: MockEvolutionRepository
+        impl: FirebaseEvolutionRepository
     ): EvolutionRepository
 
     @Binds
     @Singleton
     abstract fun bindPaymentRepository(
-        impl: MockPaymentRepository
+        impl: FirebasePaymentRepository
     ): PaymentRepository
 
     @Binds
     @Singleton
     abstract fun bindAccountRepository(
-        impl: MockAccountRepository
+        impl: FirebaseAccountRepository
     ): AccountRepository
 
     @Binds
     @Singleton
     abstract fun bindAppointmentRepository(
-        impl: MockAppointmentRepository
+        impl: FirebaseAppointmentRepository
     ): AppointmentRepository
 
     @Binds
     @Singleton
     abstract fun bindStorageRepository(
-        impl: MockStorageRepository
+        impl: FirebaseStorageRepository
     ): StorageRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserRepository(
+        impl: FirebaseUserRepository
+    ): UserRepository
 }

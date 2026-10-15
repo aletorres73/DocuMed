@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isWithinUploadLimit() {
+      return request.resource.size <= 20 * 1024 * 1024; // 20 MB Limit
+    }
+
+    function isTenantOwner(tenantId) {
+      return signedIn() &&
+        firestore.get(/databases/(default)/documents/tenants/$(tenantId)).data.ownerId == request.auth.uid;
+    }
+
+    // Seguridad de Storage para las fotos de perfiles, evoluciones y multimedia del Tenant
+    match /tenants/{tenantId}/{allPaths=**} {
+      allow read: if isTenantOwner(tenantId);
+      allow create, update: if isTenantOwner(tenantId) && isWithinUploadLimit();
+      allow delete: if isTenantOwner(tenantId);
+    }
+
+    // Bloqueo global de rutas desconocidas
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

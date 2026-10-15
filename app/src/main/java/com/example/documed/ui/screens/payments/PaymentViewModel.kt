@@ -6,19 +6,21 @@ import com.example.documed.domain.model.Payment
 import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.PaymentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PaymentViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val paymentRepository: PaymentRepository
 ) : ViewModel() {
 
-    val payments: StateFlow<List<Payment>> = flow {
-        val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
-        emitAll(paymentRepository.getPayments(tenantId))
+    val payments: StateFlow<List<Payment>> = authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+        val tenantId = tenant?.tenantId ?: ""
+        if (tenantId.isNotEmpty()) paymentRepository.getPayments(tenantId) else flowOf(emptyList())
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -61,7 +63,7 @@ class PaymentViewModel @Inject constructor(
         onDone: () -> Unit
     ) {
         viewModelScope.launch {
-            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
             val newPayment = Payment(
                 clientId = clientId,
                 clientName = clientName,

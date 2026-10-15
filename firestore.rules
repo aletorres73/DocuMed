@@ -1,19 +1,80 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function validNewUserProfile(userId) {
+      let data = request.resource.data;
+      let nowMillis = request.time.toMillis();
+      let maxTrialMillis = nowMillis + 31 * 24 * 60 * 60 * 1000;
+
+      // Validación estricta del esquema canónico del usuario
+      return data.keys().hasAll([
+          "uid", "name", "lastName", "email", "isNewUser",
+          "subscriptionExpiresAt", "isManuallyEnabled", "appType"
+        ]) &&
+        data.keys().hasOnly([
+          "uid", "name", "lastName", "email", "isNewUser",
+          "subscriptionExpiresAt", "isManuallyEnabled", "isEmailVerified",
+          "activePlanTier", "searchTerms", "appType"
+        ]) &&
+        data.uid == userId &&
+        data.email == request.auth.token.email &&
+        data.name is string && data.name.size() <= 100 &&
+        data.lastName is string && data.lastName.size() <= 100 &&
+        data.isNewUser == true &&
+        data.subscriptionExpiresAt is int &&
+        data.subscriptionExpiresAt > nowMillis &&
+        data.subscriptionExpiresAt <= maxTrialMillis &&
+        data.isManuallyEnabled == false &&
+        data.appType == "documed" &&
+        data.get("isEmailVerified", false) == false &&
+        data.get("activePlanTier", "") == "";
+    }
+
+    // Regla de seguridad para perfiles de usuario canónicos
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && validNewUserProfile(userId);
+      allow update: if isOwner(userId) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(["name", "lastName"]) &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() <= 100 &&
+        request.resource.data.lastName is string &&
+        request.resource.data.lastName.size() <= 100;
+      allow delete: if false;
+    }
 
     function isTenantOwner(tenantId) {
-      return request.auth != null &&
+      return signedIn() &&
              get(/databases/$(database)/documents/tenants/$(tenantId)).data.ownerId == request.auth.uid;
     }
 
+    // Regla de seguridad en cascada para la organización (tenant)
     match /tenants/{tenantId} {
-      allow read, write: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      // Corregido: Separar la creación (request.resource) de la lectura/actualización (resource)
+      allow read, delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if signedIn() && resource.data.ownerId == request.auth.uid
+                                  && request.resource.data.ownerId == request.auth.uid;
 
-      // Cascading security rules for all subcollections (clients, payments, appointments, evolutions)
+      // Cascada de seguridad para todas las subcolecciones (clients, payments, appointments, evolutions, etc.)
       match /{document=**} {
         allow read, write: if isTenantOwner(tenantId);
       }
+    }
+
+    // Bloqueo global de colecciones desconocidas
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

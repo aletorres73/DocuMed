@@ -35,7 +35,7 @@ class AccountViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val currentClientId = MutableStateFlow("")
-    private val _tenantId = MutableStateFlow("tenant_demo")
+    private val _tenantId = MutableStateFlow("")
 
     init {
         viewModelScope.launch {

@@ -11,6 +11,7 @@ import com.example.documed.domain.model.TermDictionary
 import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.ClientRepository
 import com.example.documed.domain.repository.StorageRepository
+import com.example.documed.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -27,7 +28,7 @@ class ClientViewModel @Inject constructor(
     private val searchQuery = MutableStateFlow("")
     val query: StateFlow<String> = searchQuery.asStateFlow()
 
-    private val _tenantId = MutableStateFlow("tenant_demo")
+    private val _tenantId = MutableStateFlow("")
 
     val dictionary: StateFlow<TermDictionary> = authRepository.observeCurrentTenant().map { tenant ->
         val cat = tenant?.businessCategory ?: BusinessCategory.PODIATRY
@@ -66,10 +67,14 @@ class ClientViewModel @Inject constructor(
     )
 
     init {
+        AppLogger.i("ClientViewModel", "Inicializando ClientViewModel")
         viewModelScope.launch {
             val tenant = authRepository.getCurrentTenant().getOrNull()
             if (tenant != null) {
+                AppLogger.d("ClientViewModel", "TenantId obtenido correctamente: ${tenant.tenantId}")
                 _tenantId.value = tenant.tenantId
+            } else {
+                AppLogger.e("ClientViewModel", "Error al obtener TenantId. El usuario actual no tiene tenant.")
             }
         }
     }
@@ -80,8 +85,20 @@ class ClientViewModel @Inject constructor(
 
     fun saveClient(client: Client, onDone: () -> Unit) {
         viewModelScope.launch {
-            clientRepository.saveClient(_tenantId.value, client)
-            onDone()
+            AppLogger.d("ClientViewModel", "Iniciando proceso de guardar cliente: ${client.fullName}")
+            val currentTenantId = _tenantId.value
+            if (currentTenantId.isEmpty()) {
+                AppLogger.e("ClientViewModel", "Error al guardar cliente: TenantId está vacío. El cliente NO se guardará.")
+                return@launch
+            }
+            
+            val result = clientRepository.saveClient(currentTenantId, client)
+            if (result.isSuccess) {
+                AppLogger.i("ClientViewModel", "Cliente guardado exitosamente con ID: ${result.getOrNull()}")
+                onDone()
+            } else {
+                AppLogger.e("ClientViewModel", "Error al guardar el cliente en Firebase", result.exceptionOrNull())
+            }
         }
     }
 

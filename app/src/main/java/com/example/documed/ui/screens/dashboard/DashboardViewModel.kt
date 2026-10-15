@@ -32,7 +32,7 @@ class DashboardViewModel @Inject constructor(
 ) : ViewModel() {
 
     val uiState: StateFlow<DashboardUiState> = authRepository.observeCurrentTenant().flatMapLatest { currentTenant ->
-        val tenant = currentTenant ?: Tenant("demo", "owner", "Demo", BusinessCategory.PODIATRY)
+        val tenant = currentTenant ?: return@flatMapLatest flowOf(DashboardUiState())
         val dictionary = dictionaryProvider.getDictionary(tenant.businessCategory)
 
         combine(

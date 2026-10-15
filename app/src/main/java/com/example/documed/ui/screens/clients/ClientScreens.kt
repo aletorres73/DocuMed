@@ -35,6 +35,7 @@ import coil.compose.AsyncImage
 import com.example.documed.domain.model.Client
 import com.example.documed.ui.components.AlertBadge
 import com.example.documed.ui.components.DocuMedTopBar
+import com.example.documed.util.AppLogger
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,6 +46,7 @@ fun ClientListScreen(
     onAddClient: () -> Unit,
     onBack: () -> Unit
 ) {
+    AppLogger.d("ClientListScreen", "Componiendo pantalla: ClientListScreen")
     val clients by viewModel.clients.collectAsState()
     val dict by viewModel.dictionary.collectAsState()
     val query by viewModel.query.collectAsState()
@@ -62,7 +64,10 @@ fun ClientListScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onAddClient,
+                onClick = {
+                    AppLogger.d("ClientListScreen", "Click en 'Añadir Cliente'")
+                    onAddClient()
+                },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary
             ) {
@@ -124,7 +129,10 @@ fun ClientListScreen(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onClientSelected(client.clientId) }
+                                .clickable {
+                                    AppLogger.d("ClientListScreen", "Cliente seleccionado: ${client.clientId}")
+                                    onClientSelected(client.clientId)
+                                }
                         ) {
                             Row(
                                 modifier = Modifier
@@ -238,6 +246,7 @@ fun ClientDetailScreen(
     onNavigateToNewAppointment: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    AppLogger.d("ClientDetailScreen", "Componiendo pantalla: ClientDetailScreen para clientId: $clientId")
     val context = LocalContext.current
     var client by remember { mutableStateOf<Client?>(null) }
     val dict by viewModel.dictionary.collectAsState()
@@ -750,6 +759,7 @@ fun ClientFormScreen(
     onDone: () -> Unit,
     onBack: () -> Unit
 ) {
+    AppLogger.d("ClientFormScreen", "Componiendo pantalla: ClientFormScreen. ClientId: $clientId")
     val context = LocalContext.current
     val dict by viewModel.dictionary.collectAsState()
     var fullName by remember { mutableStateOf("") }
@@ -959,6 +969,7 @@ fun ClientFormScreen(
 
             Button(
                 onClick = {
+                    AppLogger.d("ClientFormScreen", "Click en Guardar Cliente. Nombre: $fullName, Teléfono: $phone")
                     if (fullName.isNotBlank()) {
                         val updatedClient = Client(
                             clientId = clientId ?: "",
@@ -968,7 +979,12 @@ fun ClientFormScreen(
                             alerts = alertsList.toList(),
                             photoUrl = photoUrl
                         )
-                        viewModel.saveClient(updatedClient, onDone)
+                        viewModel.saveClient(updatedClient) {
+                            AppLogger.i("ClientFormScreen", "Cliente guardado exitosamente. Saliendo de la pantalla...")
+                            onDone()
+                        }
+                    } else {
+                        AppLogger.w("ClientFormScreen", "Intento de guardar cliente con nombre vacío.")
                     }
                 },
                 modifier = Modifier

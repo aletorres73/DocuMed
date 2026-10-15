@@ -29,8 +29,10 @@ class EvolutionViewModel @Inject constructor(
     val evolutions: StateFlow<List<Evolution>> = currentClientId
         .filter { it.isNotEmpty() }
         .flatMapLatest { cid ->
-            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
-            evolutionRepository.getEvolutions(tenantId, cid)
+            authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+                val tenantId = tenant?.tenantId ?: ""
+                if (tenantId.isNotEmpty()) evolutionRepository.getEvolutions(tenantId, cid) else flowOf(emptyList())
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -52,7 +54,7 @@ class EvolutionViewModel @Inject constructor(
         viewModelScope.launch {
             _isSaving.value = true
             try {
-                val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
+                val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
                 val uploadedImages = mutableListOf<EvolutionImage>()
 
                 for (uriStr in imageUris) {

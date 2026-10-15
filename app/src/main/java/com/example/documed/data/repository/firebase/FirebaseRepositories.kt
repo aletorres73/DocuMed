@@ -88,7 +88,22 @@ class FirebaseAuthRepository @Inject constructor(
     override suspend fun register(email: String, password: String, businessName: String, category: String): Result<Tenant> {
         return try {
             val authResult = auth.createUserWithEmailAndPassword(email, password).await()
-            val uid = authResult.user?.uid ?: throw IllegalStateException("User ID null")
+            val firebaseUser = authResult.user ?: throw IllegalStateException("User ID null")
+            val uid = firebaseUser.uid
+
+            // 1. Create canonical MDC user document in users/{uid}
+            val userProfile = User(
+                uid = uid,
+                email = email,
+                isNewUser = true,
+                subscriptionExpiresAt = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000,
+                isEmailVerified = firebaseUser.isEmailVerified,
+                activePlanTier = "",
+                appType = "documed"
+            )
+            firestore.collection("users").document(uid).set(UserDto.fromDomain(userProfile)).await()
+
+            // 2. Create organization in tenants/{tenantId}
             val tenantRef = firestore.collection("tenants").document()
             val tenant = Tenant(
                 tenantId = tenantRef.id,
@@ -382,6 +397,85 @@ class FirebaseAppointmentRepository @Inject constructor(
                 .update("status", status)
                 .await()
             Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
+class FirebaseTenantRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : TenantRepository {
+
+    override suspend fun getTenant(tenantId: String): Result<Tenant?> {
+        return try {
+            val doc = firestore.collection("tenants").document(tenantId).get().await()
+            Result.success(doc.toObject(TenantDto::class.java)?.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun createOrUpdateTenant(tenant: Tenant): Result<Unit> {
+        return try {
+            val dto = TenantDto.fromDomain(tenant)
+            firestore.collection("tenants").document(tenant.tenantId).set(dto).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
+
+@Singleton
+class FirebaseUserRepository @Inject constructor(
+    private val firestore: FirebaseFirestore
+) : UserRepository {
+
+    override fun observeUserProfile(uid: String): Flow<User?> = callbackFlow {
+        if (uid.isEmpty()) {
+            trySend(null)
+            awaitClose {}
+            return@callbackFlow
+        }
+        val registration = firestore.collection("users").document(uid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val user = snapshot?.toObject(UserDto::class.java)?.toDomain()
+                trySend(user)
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun getUserProfile(uid: String): Result<User?> {
+        return try {
+            if (uid.isEmpty()) return Result.success(null)
+            val doc = firestore.collection("users").document(uid).get().await()
+            Result.success(doc.toObject(UserDto::class.java)?.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun saveUserProfile(user: User): Result<Unit> {
+        return try {
+            val dto = UserDto.fromDomain(user)
+            firestore.collection("users").document(user.uid).set(dto).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun updateUserProfile(uid: String, name: String, lastName: String): Result<Unit> {
+        return try {
+            val userProfile = getUserProfile(uid).getOrNull() ?: User(uid = uid)
+            val updated = userProfile.copy(name = name, lastName = lastName)
+            saveUserProfile(updated)
         } catch (e: Exception) {
             Result.failure(e)
         }

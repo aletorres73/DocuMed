@@ -41,9 +41,9 @@ class AppointmentViewModel @Inject constructor(
     private val selectedDate = MutableStateFlow(LocalDate.now())
     private val weekStart = MutableStateFlow(LocalDate.now().with(DayOfWeek.MONDAY))
 
-    private val rawAppointments: Flow<List<Appointment>> = flow {
-        val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
-        emitAll(appointmentRepository.getAppointments(tenantId))
+    private val rawAppointments: Flow<List<Appointment>> = authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+        val tenantId = tenant?.tenantId ?: ""
+        if (tenantId.isNotEmpty()) appointmentRepository.getAppointments(tenantId) else flowOf(emptyList())
     }
 
     val appointments: StateFlow<List<Appointment>> = rawAppointments.stateIn(
@@ -116,7 +116,7 @@ class AppointmentViewModel @Inject constructor(
 
     fun saveAppointment(clientId: String, clientName: String, dateTime: Long, notes: String, onDone: () -> Unit) {
         viewModelScope.launch {
-            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
             val app = Appointment(
                 clientId = clientId,
                 clientName = clientName,
@@ -130,7 +130,7 @@ class AppointmentViewModel @Inject constructor(
 
     fun updateStatus(appointmentId: String, status: String) {
         viewModelScope.launch {
-            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: "tenant_demo"
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
             appointmentRepository.updateStatus(tenantId, appointmentId, status)
         }
     }
