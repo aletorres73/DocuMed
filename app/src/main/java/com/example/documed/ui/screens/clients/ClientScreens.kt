@@ -238,6 +238,7 @@ fun ClientListScreen(
 fun ClientDetailScreen(
     clientId: String,
     viewModel: ClientViewModel,
+    appointmentViewModel: com.example.documed.ui.screens.appointments.AppointmentViewModel,
     onNavigateToEditClient: (String) -> Unit,
     onNavigateToAccount: (String) -> Unit,
     onNavigateToEvolutions: (String) -> Unit,
@@ -251,9 +252,18 @@ fun ClientDetailScreen(
     var client by remember { mutableStateOf<Client?>(null) }
     val dict by viewModel.dictionary.collectAsState()
 
+    val appointmentUiState by appointmentViewModel.uiState.collectAsState()
+    val pendingAppointments = remember(appointmentUiState.allAppointments, clientId) {
+        appointmentUiState.allAppointments
+            .filter { it.clientId == clientId && it.status == "scheduled" }
+            .sortedBy { it.dateTime }
+    }
+
     var showImageSourceDialog by remember { mutableStateOf(false) }
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(clientId) {
         client = viewModel.getClientById(clientId)
@@ -329,6 +339,9 @@ fun ClientDetailScreen(
                 actions = {
                     IconButton(onClick = { onNavigateToEditClient(clientId) }) {
                         Icon(Icons.Default.Edit, contentDescription = "Editar ${dict.clientLabel}")
+                    }
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Eliminar ${dict.clientLabel}", tint = MaterialTheme.colorScheme.error)
                     }
                 }
             )
@@ -678,8 +691,188 @@ fun ClientDetailScreen(
                         }
                     }
                 }
+
+                if (pendingAppointments.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Turnos Pendientes",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val dateFormat = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
+                            val timeFormat = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                            
+                            pendingAppointments.forEach { app ->
+                                Card(
+                                    shape = RoundedCornerShape(16.dp),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .padding(16.dp)
+                                            .fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.CalendarToday,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp),
+                                                        tint = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text(
+                                                        text = "${dateFormat.format(java.util.Date(app.dateTime))} a las ${timeFormat.format(java.util.Date(app.dateTime))}",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                                if (app.notes.isNotBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = app.notes,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Row {
+                                            IconButton(
+                                                onClick = {
+                                                    val phone = currentClient.phone
+                                                    if (phone.isNotBlank()) {
+                                                        val cleanPhone = phone.replace(Regex("[^0-9+]"), "")
+                                                        val formattedDate = dateFormat.format(java.util.Date(app.dateTime))
+                                                        val formattedTime = timeFormat.format(java.util.Date(app.dateTime))
+                                                        val message = "Hola ${app.clientName}, te escribimos para recordarte tu turno el día $formattedDate a las $formattedTime hs. ¡Te esperamos!"
+                                                        val uri = Uri.parse("https://wa.me/$cleanPhone?text=${Uri.encode(message)}")
+                                                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                                                        try {
+                                                            context.startActivity(intent)
+                                                        } catch (e: Exception) {
+                                                            android.widget.Toast.makeText(context, "No se pudo abrir WhatsApp", android.widget.Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    } else {
+                                                        android.widget.Toast.makeText(context, "El cliente no tiene teléfono registrado", android.widget.Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .padding(end = 4.dp)
+                                                    .background(
+                                                        MaterialTheme.colorScheme.tertiaryContainer,
+                                                        CircleShape
+                                                    )
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Message,
+                                                    contentDescription = "WhatsApp",
+                                                    tint = MaterialTheme.colorScheme.tertiary
+                                                )
+                                            }
+
+                                            IconButton(
+                                                onClick = {
+                                                    appointmentViewModel.updateStatus(
+                                                        app.appointmentId,
+                                                        "completed"
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .background(
+                                                        MaterialTheme.colorScheme.primaryContainer,
+                                                        CircleShape
+                                                    )
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.CheckCircle,
+                                                    contentDescription = "Marcar Completado",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+
+                                            Spacer(modifier = Modifier.width(4.dp))
+
+                                            IconButton(
+                                                onClick = {
+                                                    appointmentViewModel.deleteAppointment(app.appointmentId)
+                                                },
+                                                modifier = Modifier
+                                                    .background(
+                                                        MaterialTheme.colorScheme.errorContainer,
+                                                        CircleShape
+                                                    )
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Delete,
+                                                    contentDescription = "Eliminar Turno",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    // Modal de Confirmación de Eliminación de Cliente
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showDeleteConfirm = false },
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Eliminar ${dict.clientLabel}", fontWeight = FontWeight.Bold) },
+            text = { Text("¿Estás seguro de que deseas eliminar a ${client?.fullName ?: "este paciente"}? Esta acción no se puede deshacer y se perderá todo su registro.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isDeleting = true
+                        viewModel.deleteClient(clientId) {
+                            isDeleting = false
+                            showDeleteConfirm = false
+                            onBack()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    enabled = !isDeleting
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onError)
+                    } else {
+                        Text("Eliminar")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    enabled = !isDeleting
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     // Modal de Selección de Origen de Imagen para Foto de Perfil

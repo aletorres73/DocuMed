@@ -18,8 +18,11 @@ sealed class NavRoutes(val route: String) {
     data object EvolutionList : NavRoutes("evolution_list/{clientId}") {
         fun createRoute(clientId: String) = "evolution_list/$clientId"
     }
-    data object EvolutionForm : NavRoutes("evolution_form/{clientId}") {
-        fun createRoute(clientId: String) = "evolution_form/$clientId"
+    data object EvolutionDetail : NavRoutes("evolution_detail/{clientId}/{evolutionId}") {
+        fun createRoute(clientId: String, evolutionId: String) = "evolution_detail/$clientId/$evolutionId"
+    }
+    data object EvolutionForm : NavRoutes("evolution_form/{clientId}?evolutionId={evolutionId}") {
+        fun createRoute(clientId: String, evolutionId: String? = null) = if (evolutionId != null) "evolution_form/$clientId?evolutionId=$evolutionId" else "evolution_form/$clientId"
     }
     data object PaymentList : NavRoutes("payment_list")
     data object PaymentForm : NavRoutes("payment_form?clientId={clientId}") {

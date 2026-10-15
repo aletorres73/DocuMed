@@ -225,6 +225,22 @@ class FirebaseEvolutionRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
+    override suspend fun getEvolutionById(tenantId: String, clientId: String, evolutionId: String): Result<Evolution?> {
+        return try {
+            val doc = firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .collection("evolutions")
+                .document(evolutionId)
+                .get()
+                .await()
+            Result.success(doc.toObject(EvolutionDto::class.java)?.toDomain())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun addEvolution(tenantId: String, clientId: String, evolution: Evolution): Result<String> {
         return try {
             val docRef = firestore.collection("tenants")
@@ -236,6 +252,38 @@ class FirebaseEvolutionRepository @Inject constructor(
             val updated = evolution.copy(evolutionId = docRef.id)
             docRef.set(EvolutionDto.fromDomain(updated)).await()
             Result.success(docRef.id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    
+    override suspend fun updateEvolution(tenantId: String, clientId: String, evolution: Evolution): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .collection("evolutions")
+                .document(evolution.evolutionId)
+                .set(EvolutionDto.fromDomain(evolution))
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    
+    override suspend fun deleteEvolution(tenantId: String, clientId: String, evolutionId: String): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("clients")
+                .document(clientId)
+                .collection("evolutions")
+                .document(evolutionId)
+                .delete()
+                .await()
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -395,6 +443,20 @@ class FirebaseAppointmentRepository @Inject constructor(
                 .collection("appointments")
                 .document(appointmentId)
                 .update("status", status)
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+    
+    override suspend fun deleteAppointment(tenantId: String, appointmentId: String): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("appointments")
+                .document(appointmentId)
+                .delete()
                 .await()
             Result.success(Unit)
         } catch (e: Exception) {

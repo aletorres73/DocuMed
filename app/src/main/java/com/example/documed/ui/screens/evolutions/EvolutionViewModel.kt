@@ -59,7 +59,11 @@ class EvolutionViewModel @Inject constructor(
 
                 for (uriStr in imageUris) {
                     val result = storageRepository.uploadEvolutionImage(tenantId, clientId, uriStr)
-                    result.getOrNull()?.let { uploadedImages.add(it) }
+                    result.onSuccess { 
+                        uploadedImages.add(it)
+                    }.onFailure {
+                        it.printStackTrace() // Ignoramos el fallo para no bloquear el guardado, pero loggeamos
+                    }
                 }
 
                 val newEvo = Evolution(
@@ -73,6 +77,75 @@ class EvolutionViewModel @Inject constructor(
             } finally {
                 _isSaving.value = false
             }
+        }
+    }
+    
+    suspend fun getEvolutionById(clientId: String, evolutionId: String): Evolution? {
+        val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return null
+        return evolutionRepository.getEvolutionById(tenantId, clientId, evolutionId).getOrNull()
+    }
+    
+    fun updateEvolution(
+        clientId: String,
+        evolutionId: String,
+        originalEvolution: Evolution,
+        reason: String,
+        notes: String,
+        metrics: Map<String, Any>,
+        newImageUris: List<String>,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            try {
+                val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+                val uploadedImages = mutableListOf<EvolutionImage>()
+                
+                // Keep original images that are not local URIs
+                uploadedImages.addAll(originalEvolution.images)
+
+                // Upload new local URIs
+                for (uriStr in newImageUris) {
+                    // Solo subimos las que son locales (content:// o file://)
+                    if (uriStr.startsWith("content://") || uriStr.startsWith("file://")) {
+                        val result = storageRepository.uploadEvolutionImage(tenantId, clientId, uriStr)
+                        result.onSuccess { 
+                            uploadedImages.add(it)
+                        }.onFailure {
+                            it.printStackTrace()
+                        }
+                    }
+                }
+
+                val updatedEvo = originalEvolution.copy(
+                    reason = reason,
+                    notes = notes,
+                    metrics = metrics,
+                    images = uploadedImages
+                )
+                evolutionRepository.updateEvolution(tenantId, clientId, updatedEvo)
+                onDone()
+            } finally {
+                _isSaving.value = false
+            }
+        }
+    }
+    
+    fun deleteEvolution(clientId: String, evolution: Evolution, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+            
+            // 1. Clean up images from Storage
+            evolution.images.forEach { image ->
+                storageRepository.deleteEvolutionImage(image.original)
+                if (image.thumbnail != image.original) {
+                    storageRepository.deleteEvolutionImage(image.thumbnail)
+                }
+            }
+            
+            // 2. Delete document from Firestore
+            evolutionRepository.deleteEvolution(tenantId, clientId, evolution.evolutionId)
+            onDone()
         }
     }
 }

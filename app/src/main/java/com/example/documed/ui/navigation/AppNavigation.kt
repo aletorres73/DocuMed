@@ -203,6 +203,7 @@ fun AppNavigation(
             ClientDetailScreen(
                 clientId = clientId,
                 viewModel = clientViewModel,
+                appointmentViewModel = appointmentViewModel,
                 onNavigateToEditClient = { id -> navController.navigate(NavRoutes.ClientForm.createRoute(id)) },
                 onNavigateToAccount = { id -> navController.navigate(NavRoutes.ClientAccount.createRoute(id)) },
                 onNavigateToEvolutions = { id -> navController.navigate(NavRoutes.EvolutionList.createRoute(id)) },
@@ -234,18 +235,43 @@ fun AppNavigation(
                 clientId = clientId,
                 evolutionViewModel = evolutionViewModel,
                 clientViewModel = clientViewModel,
+                onEvolutionSelected = { id -> navController.navigate(NavRoutes.EvolutionDetail.createRoute(clientId, id)) },
                 onAddEvolution = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId)) },
+                onBack = { navController.popBackStack() }
+            )
+        }
+        
+        composable(
+            route = NavRoutes.EvolutionDetail.route,
+            arguments = listOf(
+                navArgument("clientId") { type = NavType.StringType },
+                navArgument("evolutionId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+            val evolutionId = backStackEntry.arguments?.getString("evolutionId") ?: ""
+            EvolutionDetailScreen(
+                clientId = clientId,
+                evolutionId = evolutionId,
+                evolutionViewModel = evolutionViewModel,
+                clientViewModel = clientViewModel,
+                onEdit = { navController.navigate(NavRoutes.EvolutionForm.createRoute(clientId, evolutionId)) },
                 onBack = { navController.popBackStack() }
             )
         }
 
         composable(
             route = NavRoutes.EvolutionForm.route,
-            arguments = listOf(navArgument("clientId") { type = NavType.StringType })
+            arguments = listOf(
+                navArgument("clientId") { type = NavType.StringType },
+                navArgument("evolutionId") { type = NavType.StringType; nullable = true }
+            )
         ) { backStackEntry ->
             val clientId = backStackEntry.arguments?.getString("clientId") ?: ""
+            val evolutionId = backStackEntry.arguments?.getString("evolutionId")
             EvolutionFormScreen(
                 clientId = clientId,
+                evolutionId = evolutionId,
                 evolutionViewModel = evolutionViewModel,
                 clientViewModel = clientViewModel,
                 onDone = { navController.popBackStack() },

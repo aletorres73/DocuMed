@@ -92,9 +92,29 @@ class ClientViewModel @Inject constructor(
                 return@launch
             }
             
+            // Si la foto es un URI local (emulador o dispositivo), no la guardamos directamente en Firestore
+            // Primero la subimos a Firebase Storage.
+            val isLocalUri = client.photoUrl.startsWith("content://") || client.photoUrl.startsWith("file://")
+            
+            // Primero guardamos para obtener el ID si es un cliente nuevo
             val result = clientRepository.saveClient(currentTenantId, client)
             if (result.isSuccess) {
-                AppLogger.i("ClientViewModel", "Cliente guardado exitosamente con ID: ${result.getOrNull()}")
+                val savedClientId = result.getOrNull() ?: client.clientId
+                AppLogger.i("ClientViewModel", "Cliente guardado exitosamente con ID: $savedClientId")
+                
+                // Si había una foto local pendiente de subir, la subimos ahora
+                if (isLocalUri) {
+                    AppLogger.d("ClientViewModel", "Subiendo foto local a Storage...")
+                    val uploadRes = storageRepository.uploadClientPhoto(currentTenantId, savedClientId, client.photoUrl)
+                    uploadRes.onSuccess { uploadedUrl ->
+                        AppLogger.d("ClientViewModel", "Foto subida. Actualizando cliente con nueva URL: $uploadedUrl")
+                        // Actualizamos el cliente con la URL remota
+                        clientRepository.saveClient(currentTenantId, client.copy(clientId = savedClientId, photoUrl = uploadedUrl))
+                    }.onFailure {
+                        AppLogger.e("ClientViewModel", "Error al subir la foto a Storage", it)
+                    }
+                }
+                
                 onDone()
             } else {
                 AppLogger.e("ClientViewModel", "Error al guardar el cliente en Firebase", result.exceptionOrNull())
@@ -114,5 +134,20 @@ class ClientViewModel @Inject constructor(
 
     suspend fun getClientById(clientId: String): Client? {
         return clientRepository.getClientById(_tenantId.value, clientId).getOrNull()
+    }
+
+    fun deleteClient(clientId: String, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val currentTenantId = _tenantId.value
+            if (currentTenantId.isNotEmpty()) {
+                val result = clientRepository.deleteClient(currentTenantId, clientId)
+                if (result.isSuccess) {
+                    AppLogger.i("ClientViewModel", "Cliente eliminado exitosamente: $clientId")
+                    onDone()
+                } else {
+                    AppLogger.e("ClientViewModel", "Error al eliminar el cliente", result.exceptionOrNull())
+                }
+            }
+        }
     }
 }

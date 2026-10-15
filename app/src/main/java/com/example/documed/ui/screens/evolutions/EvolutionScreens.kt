@@ -46,18 +46,22 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Warning
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EvolutionListScreen(
     clientId: String,
     evolutionViewModel: EvolutionViewModel,
     clientViewModel: ClientViewModel,
+    onEvolutionSelected: (String) -> Unit,
     onAddEvolution: () -> Unit,
     onBack: () -> Unit
 ) {
     val evolutions by evolutionViewModel.evolutions.collectAsState()
     val dict by clientViewModel.dictionary.collectAsState()
-    var selectedFullscreenImageUrl by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(clientId) {
         evolutionViewModel.loadForClient(clientId)
@@ -118,9 +122,12 @@ fun EvolutionListScreen(
                 items(evolutions) { evo ->
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEvolutionSelected(evo.evolutionId) }
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Row(
@@ -178,65 +185,40 @@ fun EvolutionListScreen(
                                 fontSize = 18.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            
+                            // Mostrar una vista previa de las notas si hay muchas
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = evo.notes,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
-
-                            // Galería de fotos si la evolución contiene imágenes
-                            if (evo.images.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    text = "Fotografías adjuntas:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    items(evo.images) { img ->
-                                        AsyncImage(
-                                            model = img.original,
-                                            contentDescription = "Foto de evolución",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(90.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                                .clickable { selectedFullscreenImageUrl = img.original }
-                                        )
-                                    }
-                                }
-                            }
-
+                            
                             if (evo.metrics.isNotEmpty()) {
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.secondaryContainer)
-                                        .padding(12.dp)
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = "Métricas registradas:",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        evo.metrics.forEach { (key, value) ->
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    evo.metrics.entries.take(2).forEach { (key, value) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                                        ) {
                                             Text(
-                                                text = "• $key: $value",
-                                                style = MaterialTheme.typography.bodySmall,
+                                                text = "$key: $value",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                                             )
                                         }
+                                    }
+                                    if (evo.metrics.size > 2) {
+                                        Text(
+                                            text = "+${evo.metrics.size - 2}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            modifier = Modifier.padding(vertical = 4.dp),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
@@ -245,6 +227,237 @@ fun EvolutionListScreen(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EvolutionDetailScreen(
+    clientId: String,
+    evolutionId: String,
+    evolutionViewModel: EvolutionViewModel,
+    clientViewModel: ClientViewModel,
+    onEdit: () -> Unit,
+    onBack: () -> Unit
+) {
+    var evolution by remember { mutableStateOf<com.example.documed.domain.model.Evolution?>(null) }
+    var isLoading by remember { mutableStateOf(true) }
+    val dict by clientViewModel.dictionary.collectAsState()
+    var selectedFullscreenImageUrl by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var isDeleting by remember { mutableStateOf(false) }
+
+    val dateFormat = remember { SimpleDateFormat("EEEE dd 'de' MMMM yyyy, HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(clientId, evolutionId) {
+        isLoading = true
+        evolution = evolutionViewModel.getEvolutionById(clientId, evolutionId)
+        isLoading = false
+    }
+
+    Scaffold(
+        topBar = {
+            DocuMedTopBar(
+                title = { Text("Detalle de Registro") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "Atrás")
+                    }
+                },
+                actions = {
+                    if (evolution != null) {
+                        IconButton(onClick = onEdit) {
+                            Icon(Icons.Default.Edit, contentDescription = "Editar")
+                        }
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (evolution == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("Registro no encontrado", color = MaterialTheme.colorScheme.error)
+            }
+        } else {
+            val evo = evolution!!
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.Top,
+                contentPadding = PaddingValues(top = 24.dp, bottom = 48.dp)
+            ) {
+                // Hero Section
+                item {
+                    Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                        Text(
+                            text = evo.reason,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            lineHeight = 42.sp,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
+                        
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = dateFormat.format(Date(evo.date)).replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString() },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                        modifier = Modifier.padding(bottom = 24.dp)
+                    )
+                }
+
+                // Notes Section (No redundant heading, just the content speaking for itself)
+                if (evo.notes.isNotBlank()) {
+                    item {
+                        Text(
+                            text = evo.notes,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+                            lineHeight = 28.sp,
+                            modifier = Modifier.padding(bottom = 32.dp)
+                        )
+                    }
+                }
+
+                // Metrics Section
+                if (evo.metrics.isNotEmpty()) {
+                    item {
+                        Column(modifier = Modifier.padding(bottom = 32.dp)) {
+                            Text(
+                                text = "MÉTRICAS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(bottom = 16.dp)
+                            )
+                            
+                            evo.metrics.forEach { (key, value) ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = key,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = value.toString(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f))
+                            }
+                        }
+                    }
+                }
+
+                // Visuals Section
+                if (evo.images.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text(
+                                text = "ADJUNTOS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                modifier = Modifier.padding(bottom = 16.dp)
+                            )
+                            
+                            androidx.compose.foundation.layout.FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                evo.images.forEach { img ->
+                                    AsyncImage(
+                                        model = img.thumbnail,
+                                        contentDescription = "Foto adjunta",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(110.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .clickable { selectedFullscreenImageUrl = img.original }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal de confirmación de eliminación
+    if (showDeleteConfirm && evolution != null) {
+        AlertDialog(
+            onDismissRequest = { if (!isDeleting) showDeleteConfirm = false },
+            icon = { Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Eliminar Registro") },
+            text = { Text("¿Estás seguro de que deseas eliminar este registro? Esta acción no se puede deshacer y eliminará las fotografías asociadas.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        isDeleting = true
+                        evolutionViewModel.deleteEvolution(clientId, evolution!!) {
+                            isDeleting = false
+                            showDeleteConfirm = false
+                            onBack()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    enabled = !isDeleting
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = MaterialTheme.colorScheme.onError)
+                    } else {
+                        Text("Eliminar")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    enabled = !isDeleting
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     // Visor de fotos a pantalla completa
@@ -286,6 +499,7 @@ fun EvolutionListScreen(
 @Composable
 fun EvolutionFormScreen(
     clientId: String,
+    evolutionId: String?,
     evolutionViewModel: EvolutionViewModel,
     clientViewModel: ClientViewModel,
     onDone: () -> Unit,
@@ -294,6 +508,8 @@ fun EvolutionFormScreen(
     val context = LocalContext.current
     val dict by clientViewModel.dictionary.collectAsState()
     val isSaving by evolutionViewModel.isSaving.collectAsState()
+    var loaded by remember { mutableStateOf(false) }
+    var originalEvolution by remember { mutableStateOf<com.example.documed.domain.model.Evolution?>(null) }
 
     var reason by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
@@ -302,8 +518,26 @@ fun EvolutionFormScreen(
     val metricsMap = remember { mutableStateMapOf<String, Any>() }
 
     val selectedImageUris = remember { mutableStateListOf<String>() }
+    // En modo edición mostramos las fotos que ya existían
+    val existingImages = remember { mutableStateListOf<com.example.documed.domain.model.EvolutionImage>() }
+    
     var showImageSourceDialog by remember { mutableStateOf(false) }
     var tempCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(clientId, evolutionId) {
+        if (!evolutionId.isNullOrEmpty() && !loaded) {
+            evolutionViewModel.getEvolutionById(clientId, evolutionId)?.let { evo ->
+                originalEvolution = evo
+                reason = evo.reason
+                notes = evo.notes
+                metricsMap.clear()
+                metricsMap.putAll(evo.metrics)
+                existingImages.clear()
+                existingImages.addAll(evo.images)
+            }
+            loaded = true
+        }
+    }
 
     // Launcher de Galería Múltiple
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -460,11 +694,43 @@ fun EvolutionFormScreen(
             // Sección de Fotos Adjuntas
             Text("Fotografías / Registro Visual (Opcional)", fontWeight = FontWeight.SemiBold)
 
-            if (selectedImageUris.isNotEmpty()) {
+            if (existingImages.isNotEmpty() || selectedImageUris.isNotEmpty()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    // Mostrar fotos que ya estaban guardadas
+                    items(existingImages) { img ->
+                        Box(
+                            modifier = Modifier
+                                .size(90.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                        ) {
+                            AsyncImage(
+                                model = img.thumbnail,
+                                contentDescription = "Vista previa",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            IconButton(
+                                onClick = { existingImages.remove(img) },
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .align(Alignment.TopEnd)
+                                    .padding(2.dp)
+                                    .background(Color.Black.copy(alpha = 0.7f), CircleShape),
+                                enabled = !isSaving
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Quitar foto",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    // Mostrar fotos nuevas seleccionadas
                     itemsIndexed(selectedImageUris) { index, uriStr ->
                         Box(
                             modifier = Modifier
@@ -506,7 +772,7 @@ fun EvolutionFormScreen(
             ) {
                 Icon(Icons.Default.PhotoCamera, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (selectedImageUris.isEmpty()) "Adjuntar Fotos" else "Añadir Más Fotos")
+                Text(if (selectedImageUris.isEmpty() && existingImages.isEmpty()) "Adjuntar Fotos" else "Añadir Más Fotos")
             }
 
             Spacer(modifier = Modifier.weight(1f))
@@ -514,14 +780,39 @@ fun EvolutionFormScreen(
             Button(
                 onClick = {
                     if (reason.isNotBlank()) {
-                        evolutionViewModel.addEvolution(
-                            clientId = clientId,
-                            reason = reason,
-                            notes = notes,
-                            metrics = metricsMap.toMap(),
-                            imageUris = selectedImageUris.toList(),
-                            onDone = onDone
-                        )
+                        if (metricKey.isNotBlank() && metricVal.isNotBlank()) {
+                            metricsMap[metricKey.trim()] = metricVal.trim()
+                            metricKey = ""
+                            metricVal = ""
+                        }
+                        
+                        if (originalEvolution != null) {
+                            // Estamos en modo edición
+                            // Pasamos tanto las imágenes que mantuvimos (las que no borramos de existingImages)
+                            // Como las nuevas URIs (selectedImageUris)
+                            val updatedEvo = originalEvolution!!.copy(images = existingImages.toList())
+                            
+                            evolutionViewModel.updateEvolution(
+                                clientId = clientId,
+                                evolutionId = evolutionId!!,
+                                originalEvolution = updatedEvo,
+                                reason = reason,
+                                notes = notes,
+                                metrics = metricsMap.toMap(),
+                                newImageUris = selectedImageUris.toList(),
+                                onDone = onDone
+                            )
+                        } else {
+                            // Modo creación normal
+                            evolutionViewModel.addEvolution(
+                                clientId = clientId,
+                                reason = reason,
+                                notes = notes,
+                                metrics = metricsMap.toMap(),
+                                imageUris = selectedImageUris.toList(),
+                                onDone = onDone
+                            )
+                        }
                     }
                 },
                 modifier = Modifier
@@ -539,7 +830,7 @@ fun EvolutionFormScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text("Guardando...", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 } else {
-                    Text("Guardar Registro", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(if (originalEvolution != null) "Actualizar Registro" else "Guardar Registro", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
             }
         }

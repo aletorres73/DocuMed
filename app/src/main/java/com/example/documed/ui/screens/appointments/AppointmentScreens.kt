@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.Message
 import androidx.compose.material.icons.filled.Person
@@ -289,6 +290,25 @@ fun AppointmentListScreen(
                                                 Icons.Default.CheckCircle,
                                                 contentDescription = "Marcar Completado",
                                                 tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        
+                                        IconButton(
+                                            onClick = {
+                                                appointmentViewModel.deleteAppointment(app.appointmentId)
+                                            },
+                                            modifier = Modifier
+                                                .background(
+                                                    MaterialTheme.colorScheme.errorContainer,
+                                                    CircleShape
+                                                )
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = "Eliminar Turno",
+                                                tint = MaterialTheme.colorScheme.error
                                             )
                                         }
                                     }

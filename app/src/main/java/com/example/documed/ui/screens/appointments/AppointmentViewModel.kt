@@ -134,4 +134,11 @@ class AppointmentViewModel @Inject constructor(
             appointmentRepository.updateStatus(tenantId, appointmentId, status)
         }
     }
+
+    fun deleteAppointment(appointmentId: String) {
+        viewModelScope.launch {
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+            appointmentRepository.deleteAppointment(tenantId, appointmentId)
+        }
+    }
 }
