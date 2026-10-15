@@ -44,6 +44,9 @@ fun PaymentListScreen(
     var selectedMethodFilter by remember { mutableStateOf("Todos") }
     var searchQuery by remember { mutableStateOf("") }
 
+    var editingPayment by remember { mutableStateOf<Payment?>(null) }
+    var deletingPayment by remember { mutableStateOf<Payment?>(null) }
+
     val currencyFormatter = remember { NumberFormat.getCurrencyInstance(Locale.forLanguageTag("es-CL")).apply { maximumFractionDigits = 0 } }
     val dateFormat = remember { SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()) }
 
@@ -55,6 +58,30 @@ fun PaymentListScreen(
                     pay.concept.contains(searchQuery, ignoreCase = true)
             matchesMethod && matchesSearch
         }.sortedByDescending { it.date }
+    }
+
+    editingPayment?.let { oldPay ->
+        EditPaymentDialog(
+            payment = oldPay,
+            onDismiss = { editingPayment = null },
+            onConfirm = { updatedPay ->
+                paymentViewModel.updatePayment(updatedPay, oldPay) {
+                    editingPayment = null
+                }
+            }
+        )
+    }
+
+    deletingPayment?.let { pay ->
+        DeletePaymentDialog(
+            payment = pay,
+            onDismiss = { deletingPayment = null },
+            onConfirm = {
+                paymentViewModel.deletePayment(pay) {
+                    deletingPayment = null
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -216,7 +243,13 @@ fun PaymentListScreen(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 80.dp)
                 ) {
                     items(filteredPayments) { pay ->
-                        PaymentCardItem(pay = pay, currencyFormatter = currencyFormatter, dateFormat = dateFormat)
+                        PaymentCardItem(
+                            pay = pay,
+                            currencyFormatter = currencyFormatter,
+                            dateFormat = dateFormat,
+                            onEdit = { editingPayment = pay },
+                            onDelete = { deletingPayment = pay }
+                        )
                     }
                 }
             }
@@ -228,13 +261,16 @@ fun PaymentListScreen(
 private fun PaymentCardItem(
     pay: Payment,
     currencyFormatter: NumberFormat,
-    dateFormat: SimpleDateFormat
+    dateFormat: SimpleDateFormat,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val methodIcon = when (pay.method) {
         "Transferencia" -> Icons.Default.SwapHoriz
         "Tarjeta" -> Icons.Default.CreditCard
         else -> Icons.Default.AccountBalanceWallet
     }
+    var showMenu by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -268,7 +304,7 @@ private fun PaymentCardItem(
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = pay.clientName,
                         fontWeight = FontWeight.Bold,
@@ -288,14 +324,177 @@ private fun PaymentCardItem(
                     )
                 }
             }
-            Text(
-                text = "+${currencyFormatter.format(pay.amount)}",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "+${currencyFormatter.format(pay.amount)}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Opciones",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Editar") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onEdit()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Eliminar",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                showMenu = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+fun EditPaymentDialog(
+    payment: Payment,
+    onDismiss: () -> Unit,
+    onConfirm: (Payment) -> Unit
+) {
+    var amountText by remember { mutableStateOf(if (payment.amount > 0) payment.amount.toInt().toString() else "") }
+    var concept by remember { mutableStateOf(payment.concept) }
+    var method by remember { mutableStateOf(if (payment.method.isNotBlank()) payment.method else "Efectivo") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Editar Cobro", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Paciente: ${payment.clientName}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Monto Cobrado ($)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                OutlinedTextField(
+                    value = concept,
+                    onValueChange = { concept = it },
+                    label = { Text("Concepto") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                )
+                Text("Medio de Pago:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Efectivo", "Transferencia", "Tarjeta").forEach { m ->
+                        FilterChip(
+                            selected = method == m,
+                            onClick = { method = m },
+                            label = { Text(m, fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val amount = amountText.toDoubleOrNull() ?: 0.0
+                    if (amount > 0 && concept.isNotBlank()) {
+                        val updated = payment.copy(
+                            amount = amount,
+                            concept = concept,
+                            method = method
+                        )
+                        onConfirm(updated)
+                    }
+                },
+                enabled = amountText.isNotBlank() && concept.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+            ) {
+                Text("Guardar Cambios")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
+}
+
+@Composable
+fun DeletePaymentDialog(
+    payment: Payment,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = { Text("Eliminar Cobro", fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                text = "¿Estás seguro de que deseas eliminar este cobro de $${payment.amount.toInt()} de ${payment.clientName} (${payment.concept})? Esta acción actualizará los totales y la cuenta corriente."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) {
+                Text("Eliminar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

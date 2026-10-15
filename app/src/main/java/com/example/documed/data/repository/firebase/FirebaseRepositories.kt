@@ -331,6 +331,34 @@ class FirebasePaymentRepository @Inject constructor(
             Result.failure(e)
         }
     }
+
+    override suspend fun updatePayment(tenantId: String, payment: Payment): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("payments")
+                .document(payment.paymentId)
+                .set(PaymentDto.fromDomain(payment))
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun deletePayment(tenantId: String, paymentId: String): Result<Unit> {
+        return try {
+            firestore.collection("tenants")
+                .document(tenantId)
+                .collection("payments")
+                .document(paymentId)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
 
 @Singleton

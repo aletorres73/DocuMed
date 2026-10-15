@@ -2,7 +2,10 @@ package com.example.documed.ui.screens.payments
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.documed.domain.model.AccountMovement
+import com.example.documed.domain.model.MovementType
 import com.example.documed.domain.model.Payment
+import com.example.documed.domain.repository.AccountRepository
 import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.PaymentRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -15,7 +18,8 @@ import javax.inject.Inject
 @HiltViewModel
 class PaymentViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val paymentRepository: PaymentRepository
+    private val paymentRepository: PaymentRepository,
+    private val accountRepository: AccountRepository
 ) : ViewModel() {
 
     val payments: StateFlow<List<Payment>> = authRepository.observeCurrentTenant().flatMapLatest { tenant ->
@@ -64,6 +68,21 @@ class PaymentViewModel @Inject constructor(
     ) {
         viewModelScope.launch {
             val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+
+            // 1. Registrar el movimiento en la cuenta corriente del cliente y actualizar su saldo
+            if (clientId.isNotEmpty()) {
+                val movement = AccountMovement(
+                    clientId = clientId,
+                    date = date,
+                    type = MovementType.PAYMENT,
+                    amount = amount,
+                    concept = concept,
+                    method = method
+                )
+                accountRepository.addMovement(tenantId, movement)
+            }
+
+            // 2. Registrar el pago en la caja global
             val newPayment = Payment(
                 clientId = clientId,
                 clientName = clientName,
@@ -73,6 +92,64 @@ class PaymentViewModel @Inject constructor(
                 date = date
             )
             paymentRepository.addPayment(tenantId, newPayment)
+            onDone()
+        }
+    }
+
+    fun updatePayment(payment: Payment, oldPayment: Payment, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+
+            // 1. Actualizar el pago global
+            paymentRepository.updatePayment(tenantId, payment)
+
+            // 2. Si el pago tiene un cliente asociado, sincronizar el movimiento de cuenta corriente
+            if (payment.clientId.isNotEmpty()) {
+                val movements = accountRepository.getAccountMovements(tenantId, payment.clientId).firstOrNull() ?: emptyList()
+                val matchingMov = movements.find {
+                    it.type == MovementType.PAYMENT &&
+                    it.amount == oldPayment.amount &&
+                    it.concept == oldPayment.concept &&
+                    Math.abs(it.date - oldPayment.date) < 10000
+                } ?: movements.find { it.type == MovementType.PAYMENT && it.amount == oldPayment.amount }
+
+                if (matchingMov != null) {
+                    val updatedMov = matchingMov.copy(
+                        amount = payment.amount,
+                        concept = payment.concept,
+                        method = payment.method,
+                        date = payment.date
+                    )
+                    accountRepository.updateMovement(tenantId, updatedMov)
+                }
+            }
+
+            onDone()
+        }
+    }
+
+    fun deletePayment(payment: Payment, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+
+            // 1. Eliminar de la caja global
+            paymentRepository.deletePayment(tenantId, payment.paymentId)
+
+            // 2. Si tiene cliente asociado, eliminar el movimiento correspondiente y recalcular saldo
+            if (payment.clientId.isNotEmpty()) {
+                val movements = accountRepository.getAccountMovements(tenantId, payment.clientId).firstOrNull() ?: emptyList()
+                val matchingMov = movements.find {
+                    it.type == MovementType.PAYMENT &&
+                    it.amount == payment.amount &&
+                    it.concept == payment.concept &&
+                    Math.abs(it.date - payment.date) < 10000
+                } ?: movements.find { it.type == MovementType.PAYMENT && it.amount == payment.amount }
+
+                if (matchingMov != null) {
+                    accountRepository.deleteMovement(tenantId, payment.clientId, matchingMov.movementId)
+                }
+            }
+
             onDone()
         }
     }

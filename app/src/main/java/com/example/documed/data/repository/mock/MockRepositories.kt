@@ -267,6 +267,23 @@ class MockPaymentRepository @Inject constructor() : PaymentRepository {
         paymentsFlow.value = currentList
         return Result.success(newId)
     }
+
+    override suspend fun updatePayment(tenantId: String, payment: Payment): Result<Unit> {
+        val currentList = paymentsFlow.value.toMutableList()
+        val index = currentList.indexOfFirst { it.paymentId == payment.paymentId }
+        if (index >= 0) {
+            currentList[index] = payment
+            paymentsFlow.value = currentList
+        }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deletePayment(tenantId: String, paymentId: String): Result<Unit> {
+        val currentList = paymentsFlow.value.toMutableList()
+        currentList.removeAll { it.paymentId == paymentId }
+        paymentsFlow.value = currentList
+        return Result.success(Unit)
+    }
 }
 
 @Singleton
