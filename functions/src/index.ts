@@ -3,11 +3,10 @@ import {setGlobalOptions} from "firebase-functions";
 export {processPaymentReceipt} from "./paymentReceipt";
 export {
   maintainUsers,
+  maintainTenants,
   maintainClients,
-  maintainAllBillings,
-  maintainBuyOrders,
-  maintainAllBuyOrders,
-  maintainCatalogArticles,
+  maintainAppointments,
+  maintainPayments,
   backfillSearchTerms,
   processSnapshots,
 } from "./searchMaintenance";

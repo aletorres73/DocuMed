@@ -7,24 +7,16 @@ import {generateSearchTerms} from "./searchTerms";
 
 export type DocumentData = Record<string, unknown>;
 export type SearchDocument = QueryDocumentSnapshot<DocumentData>;
-export type CollectionType = "user" | "client" | "billing" | "buyOrder" | "catalogArticle";
+export type CollectionType = "user" | "tenant" | "client" | "appointment" | "payment";
 
 const BATCH_SIZE = 400;
 
 const stringFields = {
   user: ["name", "lastName", "email", "uid", "appType"],
-  client: ["Cliente Id", "Razón Social", "fullName"],
-  billing: ["Numero", "Orden", "Tipo Facturacion", "Total", "A cobrar", "Pagado", "Saldo", "Condicion de pago", "Estado", "Cliente Id", "Marca", "Segmento", "Razon Social"],
-  buyOrder: ["Pedido Id", "Orden Id", "Cliente Id", "Razón Social", "Fábrica", "Marca", "Tipo", "Facturación", "Comentarios", "Condición de Pago"],
-  catalogArticle: ["brand", "factory", "name"]
-} as const;
-
-const numberFields = {
-  user: [],
-  client: [],
-  catalogArticle: ["price"],
-  billing: ["Fecha", "Fecha recepción", "Fecha Pago", "Dto", "Timestamp"],
-  buyOrder: ["Plazo de entrega", "Fecha de carga", "Descuento", "Días Vencimiento", "Timestamp"],
+  tenant: ["businessName", "businessCategory", "ownerId"],
+  client: ["fullName", "phone", "identification"],
+  appointment: ["clientName", "notes", "status"],
+  payment: ["clientName", "concept", "method"],
 } as const;
 
 function value(data: DocumentData, ...keys: string[]): unknown {
@@ -40,11 +32,6 @@ export function audit(
   const patch: DocumentData = {};
   for (const key of stringFields[collection]) {
     if (data[key] === null || data[key] === undefined) patch[key] = "";
-  }
-  if (collection !== "client" && collection !== "user") {
-    for (const key of numberFields[collection]) {
-      if (data[key] === null || data[key] === undefined) patch[key] = 0;
-    }
   }
   return patch;
 }
@@ -63,36 +50,35 @@ export function termsFor(
       documentId
     );
   }
-  if (collection === "client") {
+  if (collection === "tenant") {
     return generateSearchTerms(
-      String(value(data, "fullName", "clientName", "Razón Social") ?? ""),
-      String(value(data, "clientId", "Cliente Id") ?? documentId),
+      String(value(data, "businessName") ?? ""),
+      String(value(data, "tenantId") ?? documentId),
       documentId
     );
   }
-  if (collection === "billing") {
+  if (collection === "client") {
     return generateSearchTerms(
-      String(value(data, "clientName", "Razon Social", "Razón Social") ?? ""),
-      String(value(data, "billingNumber", "Numero") ?? ""),
-      String(value(data, "orderId", "Orden") ?? ""),
-      String(value(data, "id") ?? documentId)
+      String(value(data, "fullName") ?? ""),
+      String(value(data, "phone") ?? ""),
+      String(value(data, "identification") ?? ""),
+      String(value(data, "clientId") ?? documentId),
+      documentId
     );
   }
-  if (collection === "catalogArticle") {
+  if (collection === "appointment") {
     return generateSearchTerms(
-      String(value(data, "name") ?? ""),
-      String(value(data, "brand") ?? ""),
-      String(value(data, "factory") ?? ""),
-      String(value(data, "variant") ?? ""),
-      String(value(data, "id") ?? documentId),
+      String(value(data, "clientName") ?? ""),
+      String(value(data, "notes") ?? ""),
+      String(value(data, "appointmentId") ?? documentId),
       documentId
     );
   }
   return generateSearchTerms(
-    String(value(data, "client", "Razón Social") ?? ""),
-    String(value(data, "order", "Orden Id") ?? ""),
-    String(value(data, "factory", "Fábrica") ?? ""),
-    String(value(data, "id", "Pedido Id") ?? documentId)
+    String(value(data, "clientName") ?? ""),
+    String(value(data, "concept") ?? ""),
+    String(value(data, "paymentId") ?? documentId),
+    documentId
   );
 }
 
@@ -115,8 +101,11 @@ async function commitBatch(
     const data = snapshot.data();
     const patch = audit(data, collection);
     const searchTerms = termsFor({...data, ...patch}, snapshot.id, collection);
-    if (!arraysEqual(data.searchTerms, searchTerms)) {
+    if (!arraysEqual(data.searchTerms, searchTerms) && !arraysEqual(data.searchKeywords, searchTerms)) {
       patch.searchTerms = searchTerms;
+      if (collection === "client") {
+        patch.searchKeywords = searchTerms;
+      }
     }
     if (Object.keys(patch).length === 0) continue;
     batch.set(snapshot.ref, patch, {merge: true});
@@ -154,8 +143,11 @@ async function maintainDocument(
   const data = snapshot.data();
   const patch = audit(data, collection);
   const searchTerms = termsFor({...data, ...patch}, snapshot.id, collection);
-  if (!arraysEqual(data.searchTerms, searchTerms)) {
+  if (!arraysEqual(data.searchTerms, searchTerms) && !arraysEqual(data.searchKeywords, searchTerms)) {
     patch.searchTerms = searchTerms;
+    if (collection === "client") {
+      patch.searchKeywords = searchTerms;
+    }
   }
   if (Object.keys(patch).length > 0) {
     await snapshot.ref.set(patch, {merge: true});
@@ -178,8 +170,17 @@ export const maintainUsers = onDocumentWritten(
   }
 );
 
+export const maintainTenants = onDocumentWritten(
+  "tenants/{tenantId}",
+  async (event) => {
+    const after = getAfter(event);
+    if (!after) return;
+    await maintainDocument(after, "tenant");
+  }
+);
+
 export const maintainClients = onDocumentWritten(
-  "users/{uid}/clients/{clientId}",
+  "tenants/{tenantId}/clients/{clientId}",
   async (event) => {
     const after = getAfter(event);
     if (!after) return;
@@ -187,39 +188,21 @@ export const maintainClients = onDocumentWritten(
   }
 );
 
-export const maintainAllBillings = onDocumentWritten(
-  "users/{uid}/allBillings/{billingId}",
+export const maintainAppointments = onDocumentWritten(
+  "tenants/{tenantId}/appointments/{appointmentId}",
   async (event) => {
     const after = getAfter(event);
     if (!after) return;
-    await maintainDocument(after, "billing");
+    await maintainDocument(after, "appointment");
   }
 );
 
-export const maintainAllBuyOrders = onDocumentWritten(
-  "users/{uid}/allBuyOrders/{orderId}",
+export const maintainPayments = onDocumentWritten(
+  "tenants/{tenantId}/payments/{paymentId}",
   async (event) => {
     const after = getAfter(event);
     if (!after) return;
-    await maintainDocument(after, "buyOrder");
-  }
-);
-
-export const maintainBuyOrders = onDocumentWritten(
-  "users/{uid}/clients/{clientId}/buyOrders/{orderId}",
-  async (event) => {
-    const after = getAfter(event);
-    if (!after) return;
-    await maintainDocument(after, "buyOrder");
-  }
-);
-
-export const maintainCatalogArticles = onDocumentWritten(
-  "users/{uid}/catalogArticles/{articleId}",
-  async (event) => {
-    const after = getAfter(event);
-    if (!after) return;
-    await maintainDocument(after, "catalogArticle");
+    await maintainDocument(after, "payment");
   }
 );
 
@@ -234,30 +217,26 @@ export const backfillSearchTerms = onCall(
       );
     }
 
-    const [users, clients, billings, buyOrders, allBuyOrders, catalogArticles] =
+    const [users, tenants, clients, appointments, payments] =
       await Promise.all([
         db.collection("users").where("searchTerms", "==", []).get(),
-        db.collectionGroup("clients").where("searchTerms", "==", []).get(),
-        db.collectionGroup("allBillings").where("searchTerms", "==", []).get(),
-        db.collectionGroup("buyOrders").where("searchTerms", "==", []).get(),
-        db.collectionGroup("allBuyOrders").where("searchTerms", "==", []).get(),
-        db.collectionGroup("catalogArticles").where("searchTerms", "==", []).get(),
+        db.collection("tenants").where("searchTerms", "==", []).get(),
+        db.collectionGroup("clients").where("searchKeywords", "==", []).get(),
+        db.collectionGroup("appointments").where("searchTerms", "==", []).get(),
+        db.collectionGroup("payments").where("searchTerms", "==", []).get(),
       ]);
 
     const processed = {
       users: await processSnapshots(users.docs, "user"),
+      tenants: await processSnapshots(tenants.docs, "tenant"),
       clients: await processSnapshots(clients.docs, "client"),
-      allBillings: await processSnapshots(billings.docs, "billing"),
-      allBuyOrders: await processSnapshots(allBuyOrders.docs, "buyOrder"),
-      buyOrders: await processSnapshots(buyOrders.docs, "buyOrder"),
-      catalogArticles:
-        await processSnapshots(catalogArticles.docs, "catalogArticle"),
+      appointments: await processSnapshots(appointments.docs, "appointment"),
+      payments: await processSnapshots(payments.docs, "payment"),
     };
     return {
       processed,
-      total: processed.users + processed.clients + processed.allBillings +
-        processed.allBuyOrders + processed.buyOrders +
-        processed.catalogArticles,
+      total: processed.users + processed.tenants + processed.clients +
+        processed.appointments + processed.payments,
     };
   }
 );
