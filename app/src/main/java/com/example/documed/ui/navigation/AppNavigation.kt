@@ -25,6 +25,8 @@ import com.example.documed.ui.screens.evolutions.*
 import com.example.documed.ui.screens.payments.*
 import com.example.documed.ui.screens.profile.ProfileScreen
 import com.example.documed.ui.screens.profile.ProfileViewModel
+import com.example.documed.ui.screens.profile.SubscriptionPlansScreen
+import com.example.documed.ui.screens.profile.SubscriptionViewModel
 
 @Composable
 fun AppNavigation(
@@ -36,7 +38,8 @@ fun AppNavigation(
     paymentViewModel: PaymentViewModel = hiltViewModel(),
     appointmentViewModel: AppointmentViewModel = hiltViewModel(),
     accountViewModel: AccountViewModel = hiltViewModel(),
-    profileViewModel: ProfileViewModel = hiltViewModel()
+    profileViewModel: ProfileViewModel = hiltViewModel(),
+    subscriptionViewModel: SubscriptionViewModel = hiltViewModel()
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -381,11 +384,22 @@ fun AppNavigation(
             composable(NavRoutes.Profile.route) {
                 ProfileScreen(
                     viewModel = profileViewModel,
+                    onNavigateToSubscriptionPlans = {
+                        navController.navigate(NavRoutes.SubscriptionPlans.route)
+                    },
                     onLogout = {
+                        authViewModel.logout()
                         navController.navigate(NavRoutes.Login.route) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
+                )
+            }
+
+            composable(NavRoutes.SubscriptionPlans.route) {
+                SubscriptionPlansScreen(
+                    viewModel = subscriptionViewModel,
+                    onBack = { navController.popBackStack() }
                 )
             }
         }

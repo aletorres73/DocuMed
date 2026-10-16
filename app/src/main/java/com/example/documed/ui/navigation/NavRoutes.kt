@@ -40,4 +40,5 @@ sealed class NavRoutes(val route: String) {
         fun createRoute(clientId: String? = null) = if (clientId != null) "appointment_form?clientId=$clientId" else "appointment_form"
     }
     data object Profile : NavRoutes("profile")
+    data object SubscriptionPlans : NavRoutes("subscription_plans")
 }

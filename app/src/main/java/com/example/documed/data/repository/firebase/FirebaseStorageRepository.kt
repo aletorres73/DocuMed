@@ -107,6 +107,54 @@ class FirebaseStorageRepository @Inject constructor(
         }
     }
 
+    override suspend fun uploadPaymentReceipt(
+        uid: String,
+        timestamp: Long,
+        imageUriString: String,
+        mimeType: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val uri = Uri.parse(imageUriString)
+            val isPdf = mimeType.contains("pdf", ignoreCase = true) || imageUriString.endsWith(".pdf", ignoreCase = true)
+            val ext = if (isPdf) "pdf" else "jpg"
+            val relativePath = "receipts/$uid/$timestamp.$ext"
+
+            val ref = firebaseStorage.reference.child(relativePath)
+
+            val bytes = if (isPdf) {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@withContext Result.failure(Exception("No se pudo leer el archivo PDF"))
+            } else {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                val bitmap = if (inputStream != null) BitmapFactory.decodeStream(inputStream) else null
+                inputStream?.close()
+
+                if (bitmap != null) {
+                    val stream = ByteArrayOutputStream()
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                    val byteArray = stream.toByteArray()
+                    bitmap.recycle()
+                    byteArray
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: return@withContext Result.failure(Exception("No se pudo leer la imagen"))
+                }
+            }
+
+            val contentType = if (isPdf) "application/pdf" else "image/jpeg"
+            val metadata = StorageMetadata.Builder()
+                .setContentType(contentType)
+                .build()
+
+            ref.putBytes(bytes, metadata).await()
+
+            // Retornamos la ruta relativa que espera la Cloud Function
+            Result.success(relativePath)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun deleteEvolutionImage(imageUrl: String): Result<Unit> {
         return try {
             val ref = firebaseStorage.getReferenceFromUrl(imageUrl)

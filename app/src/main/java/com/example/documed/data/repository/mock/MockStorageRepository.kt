@@ -28,6 +28,15 @@ class MockStorageRepository @Inject constructor() : StorageRepository {
         return Result.success(imageUriString)
     }
 
+    override suspend fun uploadPaymentReceipt(
+        uid: String,
+        timestamp: Long,
+        imageUriString: String,
+        mimeType: String
+    ): Result<String> {
+        return Result.success("receipts/$uid/$timestamp.jpg")
+    }
+
     override suspend fun deleteEvolutionImage(imageUrl: String): Result<Unit> {
         return Result.success(Unit)
     }
