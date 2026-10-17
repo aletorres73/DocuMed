@@ -54,7 +54,8 @@ class FirebaseSubscriptionRepository @Inject constructor(
             .orderBy("date", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    // En caso de error de conexión o permisos, emitir lista vacía para evitar crash en el Flow
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val requests = snapshot?.documents?.mapNotNull { doc ->
