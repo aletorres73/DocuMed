@@ -75,9 +75,8 @@ fun AppNavigation(
                         ),
                         onClick = {
                             navController.navigate(NavRoutes.Dashboard.route) {
-                                popUpTo(NavRoutes.Dashboard.route) { saveState = true }
+                                popUpTo(NavRoutes.Dashboard.route) { inclusive = false }
                                 launchSingleTop = true
-                                restoreState = true
                             }
                         }
                     )
@@ -163,7 +162,7 @@ fun AppNavigation(
     ) { paddingValues ->
         NavHost(
             navController = navController,
-            startDestination = NavRoutes.Dashboard.route,
+            startDestination = NavRoutes.Login.route,
             modifier = Modifier.padding(bottom = paddingValues.calculateBottomPadding())
         ) {
             composable(NavRoutes.Login.route) {

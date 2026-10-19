@@ -40,12 +40,13 @@ class ClientViewModel @Inject constructor(
     )
 
     val clients: StateFlow<List<Client>> = combine(
-        _tenantId,
+        authRepository.observeCurrentTenant(),
         searchQuery
-    ) { tid, q ->
-        Pair(tid, q)
+    ) { tenant, q ->
+        Pair(tenant?.tenantId ?: "", q)
     }.flatMapLatest { (tid, q) ->
-        clientRepository.getClients(tid).map { list ->
+        if (tid.isEmpty()) flowOf(emptyList())
+        else clientRepository.getClients(tid).map { list ->
             if (q.isBlank()) list
             else {
                 val cleanQuery = q.trim().lowercase().replace(".", "").replace("-", "")

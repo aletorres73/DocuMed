@@ -3,6 +3,7 @@ package com.example.documed.data.repository.firebase
 import com.example.documed.data.remote.dto.*
 import com.example.documed.domain.model.*
 import com.example.documed.domain.repository.*
+import com.example.documed.util.AppLogger
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
@@ -30,9 +31,27 @@ class FirebaseAuthRepository @Inject constructor(
         awaitClose { auth.removeAuthStateListener(listener) }
     }
 
-    override fun observeCurrentTenant(): Flow<Tenant?> = flow {
-        val tenantResult = getCurrentTenant().getOrNull()
-        emit(tenantResult)
+    override fun observeCurrentTenant(): Flow<Tenant?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { authState ->
+            val uid = authState.currentUser?.uid
+            if (uid == null) {
+                trySend(null)
+            } else {
+                firestore.collection("tenants")
+                    .whereEqualTo("ownerId", uid)
+                    .limit(1)
+                    .get()
+                    .addOnSuccessListener { snapshot ->
+                        val tenantDto = snapshot.documents.firstOrNull()?.toObject(TenantDto::class.java)
+                        trySend(tenantDto?.toDomain())
+                    }
+                    .addOnFailureListener {
+                        trySend(null)
+                    }
+            }
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
     }
 
     override suspend fun updateBusinessCategory(category: BusinessCategory): Result<Tenant> {
@@ -141,7 +160,8 @@ class FirebaseClientRepository @Inject constructor(
             .collection("clients")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebaseClientRepo", "Error listening to clients: ${error.localizedMessage}")
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val clients = snapshot?.documents?.mapNotNull { doc ->
@@ -214,7 +234,8 @@ class FirebaseEvolutionRepository @Inject constructor(
             .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebaseEvoRepo", "Error listening to evolutions: ${error.localizedMessage}")
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val evos = snapshot?.documents?.mapNotNull { doc ->
@@ -307,7 +328,8 @@ class FirebasePaymentRepository @Inject constructor(
             .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebasePaymentRepo", "Error listening to payments: ${error.localizedMessage}")
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val payments = snapshot?.documents?.mapNotNull { doc ->
@@ -380,7 +402,8 @@ class FirebaseAccountRepository @Inject constructor(
             .orderBy("date", com.google.firebase.firestore.Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebaseAccountRepo", "Error listening to account movements: ${error.localizedMessage}")
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val movs = snapshot?.documents?.mapNotNull { doc ->
@@ -511,7 +534,8 @@ class FirebaseAppointmentRepository @Inject constructor(
             .orderBy("dateTime", com.google.firebase.firestore.Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebaseApptRepo", "Error listening to appointments: ${error.localizedMessage}")
+                    trySend(emptyList())
                     return@addSnapshotListener
                 }
                 val apps = snapshot?.documents?.mapNotNull { doc ->
@@ -604,7 +628,8 @@ class FirebaseUserRepository @Inject constructor(
         val registration = firestore.collection("users").document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
-                    close(error)
+                    AppLogger.w("FirebaseUserRepo", "Error listening to user profile: ${error.localizedMessage}")
+                    trySend(null)
                     return@addSnapshotListener
                 }
                 val user = snapshot?.toObject(UserDto::class.java)?.toDomain()
