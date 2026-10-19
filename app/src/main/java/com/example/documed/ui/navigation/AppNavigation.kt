@@ -29,7 +29,11 @@ import com.example.documed.ui.screens.profile.SubscriptionPlansScreen
 import com.example.documed.ui.screens.profile.SubscriptionViewModel
 import com.example.documed.ui.screens.update.AppUpdateDialog
 import com.example.documed.ui.screens.update.AppUpdateViewModel
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
@@ -48,6 +52,7 @@ fun AppNavigation(
 ) {
     val context = LocalContext.current
     val updateUiState by appUpdateViewModel.uiState.collectAsState()
+    val isLoggedIn by authViewModel.isLoggedIn.collectAsState()
 
     AppUpdateDialog(
         uiState = updateUiState,
@@ -57,6 +62,39 @@ fun AppNavigation(
     )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+
+    // Global Auth Guard: Redirect based on authentication state
+    LaunchedEffect(isLoggedIn, currentRoute) {
+        when (isLoggedIn) {
+            true -> {
+                if (currentRoute == NavRoutes.Login.route) {
+                    navController.navigate(NavRoutes.Dashboard.route) {
+                        popUpTo(NavRoutes.Login.route) { inclusive = true }
+                    }
+                }
+            }
+            false -> {
+                if (currentRoute != NavRoutes.Login.route && currentRoute != NavRoutes.Register.route) {
+                    navController.navigate(NavRoutes.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            }
+            null -> {
+                // Initial auth state check
+            }
+        }
+    }
+
+    if (isLoggedIn == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
 
     // Routes that should show the bottom bar
     val bottomBarRoutes = listOf(

@@ -1,8 +1,6 @@
 package com.example.documed.ui.screens.auth
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -26,16 +23,6 @@ import com.example.documed.R
 import com.example.documed.domain.model.BusinessCategory
 import com.example.documed.ui.components.DocuMedTopBar
 
-fun getCategoryIcon(category: BusinessCategory): ImageVector {
-    return when (category) {
-        BusinessCategory.PODIATRY -> Icons.Default.DirectionsWalk
-        BusinessCategory.AESTHETICS -> Icons.Default.Face
-        BusinessCategory.FITNESS -> Icons.Default.FitnessCenter
-        BusinessCategory.TATTOO -> Icons.Default.ColorLens
-        BusinessCategory.VET -> Icons.Default.Pets
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(
@@ -43,41 +30,22 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit,
     onNavigateToRegister: () -> Unit
 ) {
-    val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     val authError by viewModel.authError.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-
-    LaunchedEffect(isLoggedIn) {
-        if (isLoggedIn == true) {
-            onLoginSuccess()
-        }
-    }
 
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
 
     Scaffold { padding ->
-        if (isLoggedIn == true || isLoggedIn == null) {
-            // Evita el parpadeo del formulario mostrando una superficie de carga limpia
-            // mientras se determina el estado de la sesión o se redirige al dashboard.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
                 Image(
                     painter = painterResource(id = R.drawable.documed_logo_transparente),
                     contentDescription = "Logo DocuMed",
@@ -210,7 +178,6 @@ fun LoginScreen(
             }
         }
     }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -226,7 +193,8 @@ fun RegisterScreen(
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var businessName by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<BusinessCategory?>(null) }
+
+    val isFormValid = businessName.isNotBlank() && email.isNotBlank() && password.isNotBlank()
 
     Scaffold(
         topBar = {
@@ -251,13 +219,13 @@ fun RegisterScreen(
             Spacer(modifier = Modifier.height(8.dp))
             
             Text(
-                text = "Configuración Inicial",
+                text = "Crear Cuenta",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "Elige tu rubro para adaptar el vocabulario y las herramientas a tu medida.",
+                text = "Ingresa los datos de tu negocio o centro profesional para comenzar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -289,42 +257,13 @@ fun RegisterScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Grid para Business Categories
-            val categories = BusinessCategory.entries.chunked(2)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                categories.forEach { rowCategories ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        rowCategories.forEach { category ->
-                            CategorySelectionCard(
-                                category = category,
-                                isSelected = selectedCategory == category,
-                                onClick = {
-                                    selectedCategory = category
-                                    viewModel.clearError()
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        // Fill empty space if odd number
-                        if (rowCategories.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            
             OutlinedTextField(
                 value = businessName,
                 onValueChange = {
                     businessName = it
                     viewModel.clearError()
                 },
-                label = { Text("Nombre de la Clínica / Estudio") },
+                label = { Text("Nombre del Negocio / Centro") },
                 leadingIcon = { Icon(Icons.Default.Business, contentDescription = null) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -372,15 +311,21 @@ fun RegisterScreen(
 
             Button(
                 onClick = {
-                    if (selectedCategory != null && businessName.isNotBlank() && email.isNotBlank() && password.isNotBlank()) {
-                        viewModel.register(email, password, businessName, selectedCategory!!.id, onRegisterSuccess)
+                    if (isFormValid) {
+                        viewModel.register(
+                            email = email,
+                            pass = password,
+                            businessName = businessName,
+                            category = BusinessCategory.PODIATRY.id,
+                            onSuccess = onRegisterSuccess
+                        )
                     }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
                 shape = RoundedCornerShape(12.dp),
-                enabled = selectedCategory != null && !isLoading
+                enabled = isFormValid && !isLoading
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
@@ -394,47 +339,6 @@ fun RegisterScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-fun CategorySelectionCard(
-    category: BusinessCategory,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-    val containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = modifier
-            .height(100.dp)
-            .clickable { onClick() }
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = getCategoryIcon(category),
-                contentDescription = category.displayName,
-                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(32.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = category.displayName,
-                fontSize = 14.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

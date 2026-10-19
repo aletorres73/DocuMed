@@ -86,7 +86,7 @@ class ClientViewModel @Inject constructor(
                     AppLogger.d("ClientViewModel", "TenantId obtenido correctamente: ${tenant.tenantId}")
                     _tenantId.value = tenant.tenantId
                 } else {
-                    AppLogger.e("ClientViewModel", "Tenant es null o el usuario actual no tiene tenant.")
+                    AppLogger.d("ClientViewModel", "Sesión no iniciada o tenant aún no disponible")
                 }
             }
         }
