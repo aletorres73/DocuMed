@@ -6,8 +6,13 @@ data class SubscriptionPlan(
     val enable: Boolean = true,
     val priceArs: Double = 15000.0,
     val priceAnnualArs: Double = 150000.0,
+    val priceUsd: Double? = null,
+    val priceAnnualUsd: Double? = null,
     val maxClients: Int = 500,
     val maxAppointmentsPerMonth: Int = 1000,
+    val maxMonthlyClientPayments: Int? = null,
+    val maxClientHistoryEntries: Int? = null,
+    val maxHistoryPhotosStorageMb: Int? = null,
     val features: List<String> = emptyList(),
     val isPopular: Boolean = false
 ) {
@@ -25,5 +30,7 @@ data class PaymentInfo(
 
 data class SubscriptionConfig(
     val plans: List<SubscriptionPlan> = emptyList(),
-    val paymentInfo: PaymentInfo = PaymentInfo()
+    val paymentInfo: PaymentInfo = PaymentInfo(),
+    val exchangeRateUsdToArs: Double = 1000.0,
+    val lastUpdateDate: String? = null
 )

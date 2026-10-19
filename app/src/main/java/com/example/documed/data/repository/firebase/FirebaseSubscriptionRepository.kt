@@ -22,7 +22,7 @@ class FirebaseSubscriptionRepository @Inject constructor(
 
     override fun getSubscriptionConfig(): Flow<SubscriptionConfig> = callbackFlow {
         val docRef = firestore.collection("appConfig")
-            .document("android")
+            .document("documed")
             .collection("subscription_config")
             .document("current")
 

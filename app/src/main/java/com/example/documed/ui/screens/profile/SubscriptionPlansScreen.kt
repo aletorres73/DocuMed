@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.*
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -539,16 +540,24 @@ fun PlanCard(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
 
-                // Lista de beneficios
+                // Beneficios / Límites del plan
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Beneficios incluidos:",
+                        text = "Beneficios / Límites del plan:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    plan.features.forEach { feature ->
+                    val displayFeatures = remember(plan.features) {
+                        plan.features.filterNot { feature ->
+                            val lower = feature.lowercase()
+                            (lower.contains("paciente") || lower.contains("cliente") || lower.contains("turno") || lower.contains("movimiento")) &&
+                            (lower.contains("hasta") || lower.contains("ilimitado"))
+                        }
+                    }
+
+                    displayFeatures.forEach { feature ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
@@ -573,6 +582,38 @@ fun PlanCard(
                             )
                         }
                     }
+
+                    val formatLimit: (Int) -> String = { limit ->
+                        if (limit >= 10000) "Ilimitado" else "$limit"
+                    }
+
+                    val formatStorageGbLimit: (Int?) -> String = { limitMb ->
+                        if (limitMb == null) {
+                            "Sin límite configurado"
+                        } else if (limitMb >= 100000) {
+                            "Ilimitado"
+                        } else {
+                            val gb = (limitMb / 1024.0).roundToInt()
+                            val displayGb = if (gb == 0 && limitMb > 0) 1 else gb
+                            "$displayGb GB"
+                        }
+                    }
+
+                    LimitItem(
+                        icon = Icons.Default.People,
+                        label = "Clientes / Pacientes",
+                        value = formatLimit(plan.maxClients)
+                    )
+                    LimitItem(
+                        icon = Icons.Default.Event,
+                        label = "Turnos por mes",
+                        value = formatLimit(plan.maxAppointmentsPerMonth)
+                    )
+                    LimitItem(
+                        icon = Icons.Default.PhotoLibrary,
+                        label = "Almacenamiento de fotos",
+                        value = formatStorageGbLimit(plan.maxHistoryPhotosStorageMb)
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -862,4 +903,41 @@ fun CheckoutModal(
             }
         }
     )
+}
+
+@Composable
+private fun LimitItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (value == "Sin límite configurado") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+        )
+    }
 }

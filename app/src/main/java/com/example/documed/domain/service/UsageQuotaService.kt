@@ -5,6 +5,16 @@ import com.example.documed.domain.model.User
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Servicio de validación y control de cuotas de uso según la suscripción del usuario.
+ *
+ * Estado de cuotas y enforcement actual:
+ * 1. [canCreateClient] (`maxClients`): Se aplica activamente para cuentas en plan BASIC (hasta 150 clientes/pacientes).
+ * 2. [canCreateAppointment] (`maxAppointmentsPerMonth`): Se aplica activamente para cuentas en plan BASIC (hasta 200 turnos por mes).
+ * 3. `maxMonthlyClientPayments`, `maxClientHistoryEntries` y `maxHistoryPhotosStorageMb`:
+ *    Están mapeados en el modelo de dominio [com.example.documed.domain.model.SubscriptionPlan] (con valor null como "Sin límite configurado"),
+ *    pero su enforcement queda pendiente de la implementación de métricas de uso reales en backend/Firestore/Storage.
+ */
 @Singleton
 class UsageQuotaService @Inject constructor() {
 

@@ -2,7 +2,6 @@ package com.example.documed
 
 import com.example.documed.data.dictionary.TermDictionaryProvider
 import com.example.documed.data.remote.dto.ClientDto
-import com.example.documed.data.remote.dto.PlanDto
 import com.example.documed.data.remote.dto.SubscriptionConfigDto
 import com.example.documed.domain.model.BusinessCategory
 import com.example.documed.domain.model.Client
@@ -43,87 +42,152 @@ class DomainAndDictionaryTest {
     }
 
     @Test
-    fun subscriptionConfig_mapsEnabledStateAndScriptDisplayName() {
-        val config = SubscriptionConfigDto(
-            plans = mapOf(
-                "basic" to PlanDto(displayName = "Plan Basico", enable = false),
-                "pro" to PlanDto(displayName = "Plan Profesional")
-            )
-        ).toDomain()
-
-        val basic = config.plans.first { it.id == "basic" }
-        val pro = config.plans.first { it.id == "pro" }
-        assertEquals("Plan Basico", basic.name)
-        assertFalse(basic.enable)
-        assertTrue(pro.enable)
-    }
-
-    @Test
-    fun subscriptionConfig_parsesExactFirestoreDocumentStructureCorrectly() {
-        // Exact user Firestore document representation
-        val userFirestoreData = mapOf(
-            "exchangeRateUsdToArs" to 1555L,
-            "lastUpdateDate" to "2026-10-19T15:36:08.759Z",
+    fun subscriptionConfig_mapsCanonicalFieldsAndFiveQuotasCorrectly() {
+        val firestoreData = mapOf(
+            "exchangeRateUsdToArs" to 1000.0,
+            "lastUpdateDate" to "2026-10-19T16:00:00.000Z",
             "paymentInfo" to mapOf(
-                "alias" to "aletorres73.galicia",
                 "cbu" to "00702340300004032633147",
-                "titular" to "Torres Miguel Alejandro"
+                "alias" to "documed.galicia",
+                "titular" to "DocuMed Argentina S.A."
             ),
             "plans" to mapOf(
                 "basic" to mapOf(
-                    "displayName" to "Plan Básico",
                     "enable" to true,
+                    "displayName" to "Plan Básico",
+                    "priceUsd" to 12.0,
+                    "priceAnnualUsd" to 120.0,
+                    "priceArs" to 12000.0,
+                    "priceAnnualArs" to 120000.0,
                     "maxClients" to 150L,
-                    "maxMonthlyOrders" to 250L,
-                    "priceArs" to 18660L,
-                    "priceAnnualArs" to 186600L
+                    "maxAppointmentsPerMonth" to 200L,
+                    "maxMonthlyClientPayments" to null,
+                    "maxClientHistoryEntries" to null,
+                    "maxHistoryPhotosStorageMb" to null
                 ),
                 "pro" to mapOf(
-                    "displayName" to "Plan Profesional",
-                    "enable" to false,
-                    "maxClients" to 10000L,
-                    "maxMonthlyOrders" to 10000L,
-                    "priceArs" to 43540L,
-                    "priceAnnualArs" to 435400L
-                ),
-                "team" to mapOf(
-                    "displayName" to "Plan Equipo",
                     "enable" to true,
+                    "displayName" to "Plan Profesional",
+                    "priceUsd" to 28.0,
+                    "priceAnnualUsd" to 280.0,
+                    "priceArs" to 28000.0,
+                    "priceAnnualArs" to 280000.0,
                     "maxClients" to 10000L,
-                    "maxMonthlyOrders" to 10000L,
-                    "priceArs" to 116625L,
-                    "priceAnnualArs" to 1166250L
+                    "maxAppointmentsPerMonth" to 1000L,
+                    "maxMonthlyClientPayments" to 500L,
+                    "maxClientHistoryEntries" to 2000L,
+                    "maxHistoryPhotosStorageMb" to 1024L
                 )
             )
         )
 
-        val config = SubscriptionConfigDto.fromMap(userFirestoreData).toDomain()
+        val config = SubscriptionConfigDto.fromMap(firestoreData).toDomain()
 
-        // 1. Payment info checks
-        assertEquals("00702340300004032633147", config.paymentInfo.cbu)
-        assertEquals("aletorres73.galicia", config.paymentInfo.alias)
-        assertEquals("Torres Miguel Alejandro", config.paymentInfo.accountHolder)
+        assertEquals(1000.0, config.exchangeRateUsdToArs, 0.01)
+        assertEquals("2026-10-19T16:00:00.000Z", config.lastUpdateDate)
+        assertEquals("DocuMed Argentina S.A.", config.paymentInfo.accountHolder)
 
-        // 2. Plans count and filtering enabled plans
-        assertEquals(3, config.plans.size)
-
-        val enabledPlans = config.plans.filter { it.enable }
-        assertEquals(2, enabledPlans.size) // Only basic and team, since pro is false!
+        assertEquals(2, config.plans.size)
 
         val basic = config.plans.first { it.id == "basic" }
-        val pro = config.plans.first { it.id == "pro" }
-        val team = config.plans.first { it.id == "team" }
-
+        assertEquals("Plan Básico", basic.name)
         assertTrue(basic.enable)
-        assertEquals(18660.0, basic.priceArs, 0.01)
+        assertEquals(12.0, basic.priceUsd!!, 0.01)
         assertEquals(150, basic.maxClients)
-        assertEquals(250, basic.maxAppointmentsPerMonth)
+        assertEquals(200, basic.maxAppointmentsPerMonth)
+        assertNull(basic.maxMonthlyClientPayments)
+        assertNull(basic.maxClientHistoryEntries)
+        assertNull(basic.maxHistoryPhotosStorageMb)
 
-        assertFalse("Pro plan should be disabled", pro.enable)
-        assertEquals(43540.0, pro.priceArs, 0.01)
+        val pro = config.plans.first { it.id == "pro" }
+        assertEquals("Plan Profesional", pro.name)
+        assertEquals(10000, pro.maxClients)
+        assertEquals(1000, pro.maxAppointmentsPerMonth)
+        assertEquals(500, pro.maxMonthlyClientPayments)
+        assertEquals(2000, pro.maxClientHistoryEntries)
+        assertEquals(1024, pro.maxHistoryPhotosStorageMb)
+    }
 
-        assertTrue(team.enable)
-        assertEquals(116625.0, team.priceArs, 0.01)
+    @Test
+    fun subscriptionConfig_resolvesLegacyMissingQuotasWithPlanDefaultsAndKeepsNullsForNewQuotas() {
+        val legacyDocWithMissingFields = mapOf(
+            "plans" to mapOf(
+                "basic" to mapOf(
+                    "displayName" to "Plan Básico"
+                    // maxClients and maxAppointmentsPerMonth missing!
+                ),
+                "pro" to mapOf(
+                    "displayName" to "Plan Pro"
+                ),
+                "team" to mapOf(
+                    "displayName" to "Plan Equipo"
+                )
+            )
+        )
+
+        val config = SubscriptionConfigDto.fromMap(legacyDocWithMissingFields).toDomain()
+
+        val basic = config.plans.first { it.id == "basic" }
+        assertEquals(150, basic.maxClients)
+        assertEquals(200, basic.maxAppointmentsPerMonth)
+        assertNull(basic.maxMonthlyClientPayments)
+        assertNull(basic.maxClientHistoryEntries)
+        assertNull(basic.maxHistoryPhotosStorageMb)
+
+        val pro = config.plans.first { it.id == "pro" }
+        assertEquals(10000, pro.maxClients)
+        assertEquals(1000, pro.maxAppointmentsPerMonth)
+
+        val team = config.plans.first { it.id == "team" }
+        assertEquals(10000, team.maxClients)
+        assertEquals(5000, team.maxAppointmentsPerMonth)
+    }
+
+    @Test
+    fun subscriptionConfig_prioritizesCanonicalEnableAndDisplayNameAndTitularOverLegacyAliases() {
+        val dataWithConflictingAliases = mapOf(
+            "paymentInfo" to mapOf(
+                "titular" to "Titular Canónico",
+                "accountHolder" to "Titular Legacy"
+            ),
+            "plans" to mapOf(
+                "basic" to mapOf(
+                    "enable" to false, // Canonical is false
+                    "enabled" to true, // Legacy is true -> MUST BE OVERRIDDEN BY CANONICAL FALSE!
+                    "displayName" to "Nombre Canónico",
+                    "name" to "Nombre Legacy"
+                )
+            )
+        )
+
+        val config = SubscriptionConfigDto.fromMap(dataWithConflictingAliases).toDomain()
+
+        assertEquals("Titular Canónico", config.paymentInfo.accountHolder)
+
+        val basic = config.plans.first { it.id == "basic" }
+        assertFalse("Canonical enable=false must prevail over enabled=true", basic.enable)
+        assertEquals("Nombre Canónico", basic.name)
+    }
+
+    @Test
+    fun subscriptionConfig_ignoresMdcAppLegacyFieldsAndDoesNotTranslateThemToDocuMedQuotas() {
+        val mdcAppLegacyDoc = mapOf(
+            "plans" to mapOf(
+                "basic" to mapOf(
+                    "displayName" to "Plan Básico",
+                    "maxMonthlyOrders" to 999L, // MDCapp field -> MUST BE IGNORED
+                    "storageMbLimit" to 5000L // MDCapp field -> MUST BE IGNORED
+                )
+            )
+        )
+
+        val config = SubscriptionConfigDto.fromMap(mdcAppLegacyDoc).toDomain()
+
+        val basic = config.plans.first { it.id == "basic" }
+        // Should resolve maxAppointmentsPerMonth to DocuMed basic default (200), NOT 999!
+        assertEquals(200, basic.maxAppointmentsPerMonth)
+        // Should NOT populate maxHistoryPhotosStorageMb with 5000 from storageMbLimit!
+        assertNull(basic.maxHistoryPhotosStorageMb)
     }
 
     @Test

@@ -6,10 +6,10 @@ import com.example.documed.domain.model.SubscriptionPlan
 import com.google.firebase.firestore.PropertyName
 
 data class PlanDto(
-    val name: String = "",
-    val displayName: String = "",
+    val name: String? = null,
+    val displayName: String? = null,
     @get:PropertyName("enable")
-    val enable: Boolean = true,
+    val enable: Boolean? = null,
     @get:PropertyName("enabled")
     val enabled: Boolean? = null,
     @get:PropertyName("isEnabled")
@@ -22,18 +22,29 @@ data class PlanDto(
     val habilitado: Boolean? = null,
     @get:PropertyName("isHabilitado")
     val isHabilitado: Boolean? = null,
-    val priceArs: Double = 0.0,
-    val priceAnnualArs: Double = 0.0,
-    val maxClients: Int = 100,
-    val maxAppointmentsPerMonth: Int = 200,
+    val priceArs: Double? = null,
+    val priceAnnualArs: Double? = null,
+    val priceUsd: Double? = null,
+    val priceAnnualUsd: Double? = null,
+    val maxClients: Int? = null,
+    val maxAppointmentsPerMonth: Int? = null,
+    val maxMonthlyClientPayments: Int? = null,
+    val maxClientHistoryEntries: Int? = null,
+    val maxHistoryPhotosStorageMb: Int? = null,
     val features: List<String> = emptyList(),
     @get:PropertyName("isPopular")
     val isPopular: Boolean = false,
     @get:PropertyName("popular")
     val popular: Boolean? = null
 ) {
+    /**
+     * Precedencia estricta de disponibilidad:
+     * 1. `enable` canónico si está presente.
+     * 2. Alias de compatibilidad antiguos si `enable` no está especificado.
+     * 3. Si no hay ningún indicador, por defecto es `true`.
+     */
     val isPlanEnabled: Boolean
-        get() = enabled ?: isEnabled ?: active ?: isActive ?: habilitado ?: isHabilitado ?: enable
+        get() = enable ?: enabled ?: isEnabled ?: active ?: isActive ?: habilitado ?: isHabilitado ?: true
 
     val isPlanPopular: Boolean
         get() = popular ?: isPopular
@@ -54,20 +65,34 @@ data class PaymentInfoDto(
 
 data class SubscriptionConfigDto(
     val plans: Map<String, PlanDto> = emptyMap(),
-    val paymentInfo: PaymentInfoDto = PaymentInfoDto()
+    val paymentInfo: PaymentInfoDto = PaymentInfoDto(),
+    val exchangeRateUsdToArs: Double = 1000.0,
+    val lastUpdateDate: String? = null
 ) {
     fun toDomain(): SubscriptionConfig {
         val planList = if (plans.isNotEmpty()) {
             plans.map { (key, dto) ->
+                val resolvedMaxClients = dto.maxClients ?: getDefaultMaxClientsForPlan(key)
+                val resolvedMaxAppointments = dto.maxAppointmentsPerMonth ?: getDefaultMaxAppointmentsForPlan(key)
+
                 SubscriptionPlan(
                     id = key,
-                    name = dto.displayName.ifBlank { dto.name.ifBlank { key.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } } },
+                    name = dto.displayName?.takeIf { it.isNotBlank() }
+                        ?: dto.name?.takeIf { it.isNotBlank() }
+                        ?: key.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
                     enable = dto.isPlanEnabled,
-                    priceArs = dto.priceArs,
-                    priceAnnualArs = dto.priceAnnualArs,
-                    maxClients = dto.maxClients,
-                    maxAppointmentsPerMonth = dto.maxAppointmentsPerMonth,
-                    features = dto.features,
+                    priceArs = dto.priceArs ?: 0.0,
+                    priceAnnualArs = dto.priceAnnualArs ?: 0.0,
+                    priceUsd = dto.priceUsd,
+                    priceAnnualUsd = dto.priceAnnualUsd,
+                    maxClients = resolvedMaxClients,
+                    maxAppointmentsPerMonth = resolvedMaxAppointments,
+                    maxMonthlyClientPayments = dto.maxMonthlyClientPayments,
+                    maxClientHistoryEntries = dto.maxClientHistoryEntries,
+                    maxHistoryPhotosStorageMb = dto.maxHistoryPhotosStorageMb,
+                    features = dto.features.ifEmpty {
+                        buildDefaultFeatures(resolvedMaxClients, resolvedMaxAppointments)
+                    },
                     isPopular = dto.isPlanPopular
                 )
             }
@@ -83,40 +108,86 @@ data class SubscriptionConfigDto(
             cuit = paymentInfo.cuit
         )
 
-        return SubscriptionConfig(plans = planList, paymentInfo = info)
+        return SubscriptionConfig(
+            plans = planList,
+            paymentInfo = info,
+            exchangeRateUsdToArs = exchangeRateUsdToArs,
+            lastUpdateDate = lastUpdateDate
+        )
     }
 
     companion object {
+        fun getDefaultMaxClientsForPlan(planId: String): Int {
+            return when (planId.trim().lowercase()) {
+                "basic" -> 150
+                "pro" -> 10000
+                "team" -> 10000
+                else -> 150
+            }
+        }
+
+        fun getDefaultMaxAppointmentsForPlan(planId: String): Int {
+            return when (planId.trim().lowercase()) {
+                "basic" -> 200
+                "pro" -> 1000
+                "team" -> 5000
+                else -> 200
+            }
+        }
+
+        private fun buildDefaultFeatures(maxClients: Int, maxAppointments: Int): List<String> {
+            return listOfNotNull(
+                if (maxClients >= 10000) "Pacientes/clientes ilimitados" else "Hasta $maxClients pacientes/clientes",
+                if (maxAppointments >= 10000) "Turnos/movimientos ilimitados" else "Hasta $maxAppointments turnos por mes",
+                "Historial de evoluciones y registros"
+            )
+        }
+
         fun getDefaultPlans(): List<SubscriptionPlan> {
             return listOf(
                 SubscriptionPlan(
-                    id = "BASIC",
+                    id = "basic",
                     name = "Básico",
                     priceArs = 12000.0,
                     priceAnnualArs = 120000.0,
-                    maxClients = 100,
+                    priceUsd = 12.0,
+                    priceAnnualUsd = 120.0,
+                    maxClients = 150,
                     maxAppointmentsPerMonth = 200,
-                    features = listOf("Hasta 100 pacientes/clientes", "Hasta 200 turnos por mes", "Historial de evoluciones"),
+                    maxMonthlyClientPayments = null,
+                    maxClientHistoryEntries = null,
+                    maxHistoryPhotosStorageMb = null,
+                    features = listOf("Hasta 150 pacientes/clientes", "Hasta 200 turnos por mes", "Historial de evoluciones"),
                     isPopular = false
                 ),
                 SubscriptionPlan(
-                    id = "PRO",
+                    id = "pro",
                     name = "Profesional",
                     priceArs = 22000.0,
                     priceAnnualArs = 220000.0,
-                    maxClients = 500,
+                    priceUsd = 28.0,
+                    priceAnnualUsd = 280.0,
+                    maxClients = 10000,
                     maxAppointmentsPerMonth = 1000,
-                    features = listOf("Hasta 500 pacientes/clientes", "Turnos ilimitados", "Cuentas corrientes y cobros", "Adjuntos de imágenes de evolución"),
+                    maxMonthlyClientPayments = null,
+                    maxClientHistoryEntries = null,
+                    maxHistoryPhotosStorageMb = null,
+                    features = listOf("Pacientes/clientes ilimitados", "Hasta 1000 turnos por mes", "Cuentas corrientes y cobros", "Adjuntos de imágenes de evolución"),
                     isPopular = true
                 ),
                 SubscriptionPlan(
-                    id = "TEAM",
+                    id = "team",
                     name = "Equipo / Clínica",
                     priceArs = 45000.0,
                     priceAnnualArs = 450000.0,
-                    maxClients = 2000,
+                    priceUsd = 75.0,
+                    priceAnnualUsd = 750.0,
+                    maxClients = 10000,
                     maxAppointmentsPerMonth = 5000,
-                    features = listOf("Pacientes ilimitados", "Múltiples profesionales", "Soporte prioritario", "Reportes avanzados"),
+                    maxMonthlyClientPayments = null,
+                    maxClientHistoryEntries = null,
+                    maxHistoryPhotosStorageMb = null,
+                    features = listOf("Pacientes/clientes ilimitados", "Hasta 5000 turnos por mes", "Múltiples profesionales", "Soporte prioritario"),
                     isPopular = false
                 )
             )
@@ -125,6 +196,9 @@ data class SubscriptionConfigDto(
         fun fromMap(data: Map<String, Any?>?): SubscriptionConfigDto {
             if (data == null) return SubscriptionConfigDto()
 
+            val exchangeRateUsdToArs = parseDouble(data["exchangeRateUsdToArs"]) ?: 1000.0
+            val lastUpdateDate = data["lastUpdateDate"]?.toString()
+
             val rawPlans = data["plans"]
             val plansMap = mutableMapOf<String, PlanDto>()
 
@@ -132,7 +206,7 @@ data class SubscriptionConfigDto(
                 is Map<*, *> -> {
                     rawPlans.forEach { (key, value) ->
                         if (key is String && value is Map<*, *>) {
-                            val planDto = parsePlanDtoFromMap(key, value)
+                            val planDto = parsePlanDtoFromMap(value)
                             plansMap[key] = planDto
                         }
                     }
@@ -141,7 +215,7 @@ data class SubscriptionConfigDto(
                     rawPlans.forEachIndexed { index, item ->
                         if (item is Map<*, *>) {
                             val id = (item["id"] ?: item["key"] ?: item["name"] ?: "plan_$index").toString()
-                            val planDto = parsePlanDtoFromMap(id, item)
+                            val planDto = parsePlanDtoFromMap(item)
                             plansMap[id] = planDto
                         }
                     }
@@ -158,23 +232,34 @@ data class SubscriptionConfigDto(
                 cuit = rawPaymentInfo?.get("cuit")?.toString() ?: ""
             )
 
-            return SubscriptionConfigDto(plans = plansMap, paymentInfo = paymentInfoDto)
+            return SubscriptionConfigDto(
+                plans = plansMap,
+                paymentInfo = paymentInfoDto,
+                exchangeRateUsdToArs = exchangeRateUsdToArs,
+                lastUpdateDate = lastUpdateDate
+            )
         }
 
-        private fun parsePlanDtoFromMap(key: String, map: Map<*, *>): PlanDto {
-            val name = map["name"]?.toString() ?: ""
-            val displayName = map["displayName"]?.toString() ?: key
+        private fun parsePlanDtoFromMap(map: Map<*, *>): PlanDto {
+            val displayName = map["displayName"]?.toString()?.takeIf { it.isNotBlank() }
+            val name = map["name"]?.toString()?.takeIf { it.isNotBlank() }
 
-            val enabledFlag = parseBooleanFlag(map, "enabled", "isEnabled", "enable", "active", "isActive", "habilitado", "isHabilitado", "status") ?: true
+            val canonicalEnable = parseBooleanFlag(map, "enable")
+            val legacyEnable = parseBooleanFlag(map, "enabled", "isEnabled", "active", "isActive", "habilitado", "isHabilitado", "status")
+
             val popularFlag = parseBooleanFlag(map, "isPopular", "popular") ?: false
 
-            val priceArs = parseDouble(map["priceArs"]) ?: 0.0
-            val priceAnnualArs = parseDouble(map["priceAnnualArs"]) ?: 0.0
-            val maxClients = parseInt(map["maxClients"]) ?: 100
+            val priceArs = parseDouble(map["priceArs"])
+            val priceAnnualArs = parseDouble(map["priceAnnualArs"])
+            val priceUsd = parseDouble(map["priceUsd"])
+            val priceAnnualUsd = parseDouble(map["priceAnnualUsd"])
+
+            // Leemos únicamente campos canónicos de DocuMed (ignoramos maxMonthlyOrders, storageMbLimit, etc.)
+            val maxClients = parseInt(map["maxClients"])
             val maxAppointments = parseInt(map["maxAppointmentsPerMonth"])
-                ?: parseInt(map["maxMonthlyOrders"])
-                ?: parseInt(map["maxMonthlyBillings"])
-                ?: 200
+            val maxMonthlyClientPayments = parseInt(map["maxMonthlyClientPayments"])
+            val maxClientHistoryEntries = parseInt(map["maxClientHistoryEntries"])
+            val maxHistoryPhotosStorageMb = parseInt(map["maxHistoryPhotosStorageMb"])
 
             val parsedFeatures = when (val f = map["features"]) {
                 is List<*> -> f.mapNotNull { it?.toString() }
@@ -182,25 +267,21 @@ data class SubscriptionConfigDto(
                 else -> emptyList()
             }
 
-            val features = if (parsedFeatures.isNotEmpty()) {
-                parsedFeatures
-            } else {
-                listOfNotNull(
-                    if (maxClients >= 10000) "Pacientes/clientes ilimitados" else "Hasta $maxClients pacientes/clientes",
-                    if (maxAppointments >= 10000) "Turnos/movimientos ilimitados" else "Hasta $maxAppointments turnos por mes",
-                    "Historial de evoluciones y registros"
-                )
-            }
-
             return PlanDto(
                 name = name,
                 displayName = displayName,
-                enable = enabledFlag,
+                enable = canonicalEnable,
+                enabled = legacyEnable,
                 priceArs = priceArs,
                 priceAnnualArs = priceAnnualArs,
+                priceUsd = priceUsd,
+                priceAnnualUsd = priceAnnualUsd,
                 maxClients = maxClients,
                 maxAppointmentsPerMonth = maxAppointments,
-                features = features,
+                maxMonthlyClientPayments = maxMonthlyClientPayments,
+                maxClientHistoryEntries = maxClientHistoryEntries,
+                maxHistoryPhotosStorageMb = maxHistoryPhotosStorageMb,
+                features = parsedFeatures,
                 isPopular = popularFlag
             )
         }
