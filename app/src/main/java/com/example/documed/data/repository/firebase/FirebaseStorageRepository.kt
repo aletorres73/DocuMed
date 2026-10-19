@@ -7,6 +7,7 @@ import android.net.Uri
 import com.example.documed.domain.model.EvolutionImage
 import com.example.documed.domain.repository.StorageRepository
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,17 @@ class FirebaseStorageRepository @Inject constructor(
                 thumbnail = downloadUrl
             )
             Result.success(image)
+        } catch (e: StorageException) {
+            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
+                Result.failure(
+                    Exception(
+                        "Error de permisos en Firebase Storage (403): Revisa las Reglas de Seguridad (Security Rules) en Firebase Console para 'tenants/'.",
+                        e
+                    )
+                )
+            } else {
+                Result.failure(e)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -102,6 +114,17 @@ class FirebaseStorageRepository @Inject constructor(
             val downloadUrl = uploadTask.storage.downloadUrl.await().toString()
 
             Result.success(downloadUrl)
+        } catch (e: StorageException) {
+            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
+                Result.failure(
+                    Exception(
+                        "Error de permisos en Firebase Storage (403): Revisa las Reglas de Seguridad (Security Rules) en Firebase Console para 'tenants/'.",
+                        e
+                    )
+                )
+            } else {
+                Result.failure(e)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -150,6 +173,17 @@ class FirebaseStorageRepository @Inject constructor(
 
             // Retornamos la ruta relativa que espera la Cloud Function
             Result.success(relativePath)
+        } catch (e: StorageException) {
+            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
+                Result.failure(
+                    Exception(
+                        "Error de permisos en Firebase Storage (403): El usuario no tiene permiso para subir archivos a la ruta 'receipts/'. Revisa las Reglas de Seguridad (Security Rules) en Firebase Console.",
+                        e
+                    )
+                )
+            } else {
+                Result.failure(e)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }

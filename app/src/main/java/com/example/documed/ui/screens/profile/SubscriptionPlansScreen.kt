@@ -858,6 +858,26 @@ fun PlanCard(
     }
 }
 
+private fun formatBillingCycle(cycle: String): String {
+    return when (cycle.uppercase().trim()) {
+        "MONTHLY", "MENSUAL" -> "Mensual"
+        "ANNUAL", "ANUAL" -> "Anual"
+        else -> cycle.ifBlank { "Mensual" }
+    }
+}
+
+private fun formatPlanTier(tier: String): String {
+    return when (tier.uppercase().trim()) {
+        "PRO", "PROFESSIONAL" -> "Profesional"
+        "BASIC" -> "Básico"
+        "TEAM" -> "Equipo"
+        "FREE" -> "Gratuito"
+        "TRIAL", "PRO_TRIAL" -> "Prueba"
+        "EXPIRED" -> "Expirado"
+        else -> tier.ifBlank { "Profesional" }
+    }
+}
+
 @Composable
 fun PaymentRequestItem(request: PaymentRequest) {
     val statusColor = when (request.status) {
@@ -874,8 +894,11 @@ fun PaymentRequestItem(request: PaymentRequest) {
         PaymentRequestStatus.RECHAZADO -> "Rechazado"
     }
 
+    val formattedCycle = remember(request.billingCycle) { formatBillingCycle(request.billingCycle) }
+    val formattedTier = remember(request.planTier) { formatPlanTier(request.planTier) }
+
     val dateFormatted = remember(request.date) {
-        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date(request.date))
+        SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.forLanguageTag("es-AR")).format(Date(request.date))
     }
 
     Card(
@@ -909,7 +932,7 @@ fun PaymentRequestItem(request: PaymentRequest) {
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Plan ${request.planTier} (${request.billingCycle})",
+                        text = "Plan $formattedTier ($formattedCycle)",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
