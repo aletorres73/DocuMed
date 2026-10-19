@@ -452,10 +452,12 @@ fun AppointmentFormScreen(
     appointmentViewModel: AppointmentViewModel,
     clientViewModel: ClientViewModel,
     onDone: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToSubscription: (() -> Unit)? = null
 ) {
     val clients by clientViewModel.clients.collectAsState()
     val dict by clientViewModel.dictionary.collectAsState()
+    val quotaError by appointmentViewModel.quotaError.collectAsState()
 
     var selectedClientId by remember { mutableStateOf(clientId ?: "") }
     var clientName by remember { mutableStateOf("") }
@@ -788,6 +790,34 @@ fun AppointmentFormScreen(
                 Text("Programar Turno", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
         }
+    }
+
+    quotaError?.let { err ->
+        AlertDialog(
+            onDismissRequest = { appointmentViewModel.clearQuotaError() },
+            icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Límite de Turnos Alcanzado", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Has alcanzado el límite de ${err.resourceName} (${err.current} de ${err.limit}) permitido en tu plan activo (${err.activePlanId.uppercase()}). Para programar más turnos este mes, actualiza tu plan.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        appointmentViewModel.clearQuotaError()
+                        onNavigateToSubscription?.invoke()
+                    }
+                ) {
+                    Text("Ver Planes de Suscripción")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { appointmentViewModel.clearQuotaError() }
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

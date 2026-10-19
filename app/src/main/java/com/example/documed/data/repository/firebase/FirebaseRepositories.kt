@@ -173,6 +173,9 @@ class FirebaseClientRepository @Inject constructor(
     }
 
     override suspend fun getClientById(tenantId: String, clientId: String): Result<Client?> {
+        if (tenantId.isEmpty() || clientId.isEmpty()) {
+            return Result.success(null)
+        }
         return try {
             val doc = firestore.collection("tenants")
                 .document(tenantId)

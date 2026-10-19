@@ -271,8 +271,10 @@ fun ClientDetailScreen(
 ) {
     AppLogger.d("ClientDetailScreen", "Componiendo pantalla: ClientDetailScreen para clientId: $clientId")
     val context = LocalContext.current
-    var client by remember { mutableStateOf<Client?>(null) }
     val dict by viewModel.dictionary.collectAsState()
+    val reactiveClient by viewModel.getClientFlow(clientId).collectAsState(initial = null)
+    var clientState by remember { mutableStateOf<Client?>(null) }
+    val client = reactiveClient ?: clientState
 
     val appointmentUiState by appointmentViewModel.uiState.collectAsState()
     val pendingAppointments = remember(appointmentUiState.allAppointments, clientId) {
@@ -288,7 +290,9 @@ fun ClientDetailScreen(
     var isDeleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(clientId) {
-        client = viewModel.getClientById(clientId)
+        if (clientState == null) {
+            clientState = viewModel.getClientById(clientId)
+        }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
@@ -298,7 +302,7 @@ fun ClientDetailScreen(
             client?.let { current ->
                 isUploadingPhoto = true
                 viewModel.updateClientPhoto(current, it.toString()) { newUrl ->
-                    client = current.copy(photoUrl = newUrl)
+                    clientState = current.copy(photoUrl = newUrl)
                     isUploadingPhoto = false
                 }
             }
@@ -312,7 +316,7 @@ fun ClientDetailScreen(
             client?.let { current ->
                 isUploadingPhoto = true
                 viewModel.updateClientPhoto(current, tempCameraUri.toString()) { newUrl ->
-                    client = current.copy(photoUrl = newUrl)
+                    clientState = current.copy(photoUrl = newUrl)
                     isUploadingPhoto = false
                 }
             }
@@ -940,11 +944,14 @@ fun ClientFormScreen(
     clientId: String? = null,
     viewModel: ClientViewModel,
     onDone: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToSubscription: (() -> Unit)? = null
 ) {
     AppLogger.d("ClientFormScreen", "Componiendo pantalla: ClientFormScreen. ClientId: $clientId")
     val context = LocalContext.current
     val dict by viewModel.dictionary.collectAsState()
+    val quotaError by viewModel.quotaError.collectAsState()
+
     var fullName by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var identification by remember { mutableStateOf("") }
@@ -1182,6 +1189,34 @@ fun ClientFormScreen(
                 )
             }
         }
+    }
+
+    quotaError?.let { err ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearQuotaError() },
+            icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Límite de Plan Alcanzado", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("Has alcanzado el límite de ${err.resourceName} (${err.current} de ${err.limit}) permitido en tu plan activo (${err.activePlanId.uppercase()}). Para registrar más ${dict.clientPluralLabel.lowercase()}, actualiza tu plan.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearQuotaError()
+                        onNavigateToSubscription?.invoke()
+                    }
+                ) {
+                    Text("Ver Planes de Suscripción")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.clearQuotaError() }
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     if (showImageSourceDialog) {

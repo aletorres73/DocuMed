@@ -7,6 +7,7 @@ import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.StorageRepository
 import com.example.documed.domain.repository.SubscriptionRepository
 import com.example.documed.domain.repository.UserRepository
+import com.example.documed.domain.service.PlanUsageStats
 import com.example.documed.domain.service.UsageQuotaService
 import com.example.documed.util.AnalyticsService
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -62,6 +63,20 @@ class SubscriptionViewModel @Inject constructor(
     val daysRemaining: StateFlow<Long> = currentUserProfile.map { user ->
         usageQuotaService.getDaysRemaining(user)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0L)
+
+    val usageStats: StateFlow<PlanUsageStats?> = combine(
+        authRepository.observeCurrentTenant(),
+        currentUserProfile,
+        subscriptionConfig
+    ) { tenant, user, config ->
+        Triple(tenant?.tenantId ?: "", user, config)
+    }.map { (tenantId, user, config) ->
+        usageQuotaService.getUsageStats(tenantId, user, config)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
 
     private val _isUploading = MutableStateFlow(false)
     val isUploading: StateFlow<Boolean> = _isUploading.asStateFlow()

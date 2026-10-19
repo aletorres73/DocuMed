@@ -233,7 +233,8 @@ fun AppNavigation(
                     clientId = clientId,
                     viewModel = clientViewModel,
                     onDone = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onNavigateToSubscription = { navController.navigate(NavRoutes.SubscriptionPlans.route) }
                 )
             }
 
@@ -376,7 +377,8 @@ fun AppNavigation(
                     appointmentViewModel = appointmentViewModel,
                     clientViewModel = clientViewModel,
                     onDone = { navController.popBackStack() },
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onNavigateToSubscription = { navController.navigate(NavRoutes.SubscriptionPlans.route) }
                 )
             }
 

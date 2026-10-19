@@ -5,8 +5,14 @@ package com.example.documed.ui.screens.appointments
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.documed.domain.model.Appointment
+import com.example.documed.domain.model.SubscriptionConfig
 import com.example.documed.domain.repository.AppointmentRepository
 import com.example.documed.domain.repository.AuthRepository
+import com.example.documed.domain.repository.SubscriptionRepository
+import com.example.documed.domain.repository.UserRepository
+import com.example.documed.domain.service.QuotaCheckResult
+import com.example.documed.domain.service.UsageQuotaService
+import com.example.documed.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -35,11 +41,17 @@ data class AppointmentUiState(
 @HiltViewModel
 class AppointmentViewModel @Inject constructor(
     private val authRepository: AuthRepository,
-    private val appointmentRepository: AppointmentRepository
+    private val userRepository: UserRepository,
+    private val subscriptionRepository: SubscriptionRepository,
+    private val appointmentRepository: AppointmentRepository,
+    private val usageQuotaService: UsageQuotaService
 ) : ViewModel() {
 
     private val selectedDate = MutableStateFlow(LocalDate.now())
     private val weekStart = MutableStateFlow(LocalDate.now().with(DayOfWeek.MONDAY))
+
+    private val _quotaError = MutableStateFlow<QuotaCheckResult.LimitReached?>(null)
+    val quotaError: StateFlow<QuotaCheckResult.LimitReached?> = _quotaError.asStateFlow()
 
     private val rawAppointments: Flow<List<Appointment>> = authRepository.observeCurrentTenant().flatMapLatest { tenant ->
         val tenantId = tenant?.tenantId ?: ""
@@ -114,9 +126,26 @@ class AppointmentViewModel @Inject constructor(
         weekStart.value = today.with(DayOfWeek.MONDAY)
     }
 
+    fun clearQuotaError() {
+        _quotaError.value = null
+    }
+
     fun saveAppointment(clientId: String, clientName: String, dateTime: Long, notes: String, onDone: () -> Unit) {
         viewModelScope.launch {
             val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+
+            // Validar cuota antes de agendar
+            val uid = authRepository.currentUserId ?: ""
+            val user = userRepository.getUserProfile(uid).getOrNull()
+            val config = subscriptionRepository.getSubscriptionConfig().firstOrNull() ?: SubscriptionConfig()
+
+            val check = usageQuotaService.checkCanAddAppointment(tenantId, user, config)
+            if (check is QuotaCheckResult.LimitReached) {
+                AppLogger.w("AppointmentViewModel", "Límite de cuota alcanzado para programar turno: ${check.current}/${check.limit}")
+                _quotaError.value = check
+                return@launch
+            }
+
             val app = Appointment(
                 clientId = clientId,
                 clientName = clientName,

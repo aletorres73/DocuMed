@@ -5,6 +5,7 @@ import com.example.documed.domain.repository.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -449,7 +450,10 @@ class MockAppointmentRepository @Inject constructor() : AppointmentRepository {
         tenantId: String,
         appointmentId: String
     ): Result<Unit> {
-        TODO("Not yet implemented")
+        val currentList = appointmentsFlow.value.toMutableList()
+        currentList.removeAll { it.appointmentId == appointmentId }
+        appointmentsFlow.value = currentList
+        return Result.success(Unit)
     }
 }
 
@@ -464,6 +468,7 @@ class MockUserRepository @Inject constructor() : UserRepository {
                 email = "alejandro.martinez@documed.com",
                 isNewUser = false,
                 isEmailVerified = true,
+                subscriptionExpiresAt = System.currentTimeMillis() + 365L * 24 * 60 * 60 * 1000,
                 activePlanTier = "professional",
                 appType = "documed"
             )
@@ -492,4 +497,25 @@ class MockUserRepository @Inject constructor() : UserRepository {
         usersMap.value = current
         return Result.success(Unit)
     }
+}
+
+@Singleton
+class MockSubscriptionRepository @Inject constructor() : SubscriptionRepository {
+    private val configFlow = MutableStateFlow(
+        SubscriptionConfig(
+            plans = listOf(
+                SubscriptionPlan(id = "basic", name = "Básico", maxClients = 150, maxAppointmentsPerMonth = 200),
+                SubscriptionPlan(id = "pro", name = "Profesional", maxClients = 10000, maxAppointmentsPerMonth = 1000)
+            )
+        )
+    )
+
+    override fun getSubscriptionConfig(): Flow<SubscriptionConfig> = configFlow.asStateFlow()
+
+    override fun getPaymentRequests(uid: String): Flow<List<PaymentRequest>> = flowOf(emptyList())
+
+    override suspend fun createPaymentRequest(
+        uid: String,
+        paymentRequest: PaymentRequest
+    ): Result<String> = Result.success("req_123")
 }

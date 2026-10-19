@@ -7,10 +7,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.documed.data.dictionary.TermDictionaryProvider
 import com.example.documed.domain.model.BusinessCategory
 import com.example.documed.domain.model.Client
+import com.example.documed.domain.model.SubscriptionConfig
 import com.example.documed.domain.model.TermDictionary
 import com.example.documed.domain.repository.AuthRepository
 import com.example.documed.domain.repository.ClientRepository
 import com.example.documed.domain.repository.StorageRepository
+import com.example.documed.domain.repository.SubscriptionRepository
+import com.example.documed.domain.repository.UserRepository
+import com.example.documed.domain.service.QuotaCheckResult
+import com.example.documed.domain.service.UsageQuotaService
 import com.example.documed.util.AppLogger
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
@@ -20,15 +25,21 @@ import javax.inject.Inject
 @HiltViewModel
 class ClientViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
+    private val subscriptionRepository: SubscriptionRepository,
     private val clientRepository: ClientRepository,
     private val storageRepository: StorageRepository,
-    private val dictionaryProvider: TermDictionaryProvider
+    private val dictionaryProvider: TermDictionaryProvider,
+    private val usageQuotaService: UsageQuotaService
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     val query: StateFlow<String> = searchQuery.asStateFlow()
 
     private val _tenantId = MutableStateFlow("")
+
+    private val _quotaError = MutableStateFlow<QuotaCheckResult.LimitReached?>(null)
+    val quotaError: StateFlow<QuotaCheckResult.LimitReached?> = _quotaError.asStateFlow()
 
     val dictionary: StateFlow<TermDictionary> = authRepository.observeCurrentTenant().map { tenant ->
         val cat = tenant?.businessCategory ?: BusinessCategory.PODIATRY
@@ -70,12 +81,36 @@ class ClientViewModel @Inject constructor(
     init {
         AppLogger.i("ClientViewModel", "Inicializando ClientViewModel")
         viewModelScope.launch {
-            val tenant = authRepository.getCurrentTenant().getOrNull()
-            if (tenant != null) {
-                AppLogger.d("ClientViewModel", "TenantId obtenido correctamente: ${tenant.tenantId}")
-                _tenantId.value = tenant.tenantId
-            } else {
-                AppLogger.e("ClientViewModel", "Error al obtener TenantId. El usuario actual no tiene tenant.")
+            authRepository.observeCurrentTenant().collect { tenant ->
+                if (tenant != null) {
+                    AppLogger.d("ClientViewModel", "TenantId obtenido correctamente: ${tenant.tenantId}")
+                    _tenantId.value = tenant.tenantId
+                } else {
+                    AppLogger.e("ClientViewModel", "Tenant es null o el usuario actual no tiene tenant.")
+                }
+            }
+        }
+    }
+
+    private suspend fun getTenantId(): String {
+        val current = _tenantId.value
+        if (current.isNotEmpty()) return current
+
+        val tenant = authRepository.getCurrentTenant().getOrNull()
+            ?: authRepository.observeCurrentTenant().filterNotNull().firstOrNull()
+        val tid = tenant?.tenantId ?: ""
+        if (tid.isNotEmpty()) {
+            _tenantId.value = tid
+        }
+        return tid
+    }
+
+    fun getClientFlow(clientId: String): Flow<Client?> {
+        return authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+            val tid = tenant?.tenantId ?: ""
+            if (tid.isEmpty() || clientId.isEmpty()) flowOf(null)
+            else clientRepository.getClients(tid).map { list ->
+                list.find { it.clientId == clientId }
             }
         }
     }
@@ -84,38 +119,53 @@ class ClientViewModel @Inject constructor(
         searchQuery.value = newQuery
     }
 
+    fun clearQuotaError() {
+        _quotaError.value = null
+    }
+
     fun saveClient(client: Client, onDone: () -> Unit) {
         viewModelScope.launch {
             AppLogger.d("ClientViewModel", "Iniciando proceso de guardar cliente: ${client.fullName}")
-            val currentTenantId = _tenantId.value
+            val currentTenantId = getTenantId()
             if (currentTenantId.isEmpty()) {
                 AppLogger.e("ClientViewModel", "Error al guardar cliente: TenantId está vacío. El cliente NO se guardará.")
                 return@launch
             }
-            
-            // Si la foto es un URI local (emulador o dispositivo), no la guardamos directamente en Firestore
-            // Primero la subimos a Firebase Storage.
+
+            // Si es un alta nueva (clientId vacío), verificamos cuota
+            if (client.clientId.isEmpty()) {
+                val uid = authRepository.currentUserId ?: ""
+                val user = userRepository.getUserProfile(uid).getOrNull()
+                val config = subscriptionRepository.getSubscriptionConfig().firstOrNull() ?: SubscriptionConfig()
+
+                val check = usageQuotaService.checkCanAddClient(currentTenantId, user, config)
+                if (check is QuotaCheckResult.LimitReached) {
+                    AppLogger.w("ClientViewModel", "Límite de cuota alcanzado para crear cliente: ${check.current}/${check.limit}")
+                    _quotaError.value = check
+                    return@launch
+                }
+            }
+
+            // Si la foto es un URI local, la subimos a Firebase Storage.
             val isLocalUri = client.photoUrl.startsWith("content://") || client.photoUrl.startsWith("file://")
-            
-            // Primero guardamos para obtener el ID si es un cliente nuevo
+
+            // Guardamos el cliente
             val result = clientRepository.saveClient(currentTenantId, client)
             if (result.isSuccess) {
                 val savedClientId = result.getOrNull() ?: client.clientId
                 AppLogger.i("ClientViewModel", "Cliente guardado exitosamente con ID: $savedClientId")
-                
-                // Si había una foto local pendiente de subir, la subimos ahora
+
                 if (isLocalUri) {
                     AppLogger.d("ClientViewModel", "Subiendo foto local a Storage...")
                     val uploadRes = storageRepository.uploadClientPhoto(currentTenantId, savedClientId, client.photoUrl)
                     uploadRes.onSuccess { uploadedUrl ->
                         AppLogger.d("ClientViewModel", "Foto subida. Actualizando cliente con nueva URL: $uploadedUrl")
-                        // Actualizamos el cliente con la URL remota
                         clientRepository.saveClient(currentTenantId, client.copy(clientId = savedClientId, photoUrl = uploadedUrl))
                     }.onFailure {
                         AppLogger.e("ClientViewModel", "Error al subir la foto a Storage", it)
                     }
                 }
-                
+
                 onDone()
             } else {
                 AppLogger.e("ClientViewModel", "Error al guardar el cliente en Firebase", result.exceptionOrNull())
@@ -125,21 +175,25 @@ class ClientViewModel @Inject constructor(
 
     fun updateClientPhoto(client: Client, imageUri: String, onDone: (String) -> Unit) {
         viewModelScope.launch {
-            val uploadRes = storageRepository.uploadClientPhoto(_tenantId.value, client.clientId, imageUri)
+            val currentTenantId = getTenantId()
+            if (currentTenantId.isEmpty()) return@launch
+            val uploadRes = storageRepository.uploadClientPhoto(currentTenantId, client.clientId, imageUri)
             val photoUrl = uploadRes.getOrDefault(imageUri)
             val updated = client.copy(photoUrl = photoUrl)
-            clientRepository.saveClient(_tenantId.value, updated)
+            clientRepository.saveClient(currentTenantId, updated)
             onDone(photoUrl)
         }
     }
 
     suspend fun getClientById(clientId: String): Client? {
-        return clientRepository.getClientById(_tenantId.value, clientId).getOrNull()
+        val tid = getTenantId()
+        if (tid.isEmpty() || clientId.isEmpty()) return null
+        return clientRepository.getClientById(tid, clientId).getOrNull()
     }
 
     fun deleteClient(clientId: String, onDone: () -> Unit) {
         viewModelScope.launch {
-            val currentTenantId = _tenantId.value
+            val currentTenantId = getTenantId()
             if (currentTenantId.isNotEmpty()) {
                 val result = clientRepository.deleteClient(currentTenantId, clientId)
                 if (result.isSuccess) {

@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.documed.domain.model.*
+import com.example.documed.domain.service.PlanUsageStats
+import com.example.documed.domain.service.ResourceUsage
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
@@ -51,6 +53,8 @@ fun SubscriptionPlansScreen(
     val paymentRequests by viewModel.paymentRequests.collectAsState()
     val activeTier by viewModel.activeTier.collectAsState()
     val daysRemaining by viewModel.daysRemaining.collectAsState()
+    val usageStats by viewModel.usageStats.collectAsState()
+
     val isUploading by viewModel.isUploading.collectAsState()
     val uploadMessage by viewModel.uploadMessage.collectAsState()
     val uploadError by viewModel.uploadError.collectAsState()
@@ -103,11 +107,12 @@ fun SubscriptionPlansScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1. Banner de Estado Actual
+            // 1. Banner de Estado Actual y Consumo
             CurrentSubscriptionCard(
                 activeTier = activeTier,
                 daysRemaining = daysRemaining,
-                expiresAt = userProfile?.subscriptionExpiresAt ?: 0L
+                expiresAt = userProfile?.subscriptionExpiresAt ?: 0L,
+                usageStats = usageStats
             )
 
             if (enabledPlans.isEmpty()) {
@@ -185,7 +190,8 @@ fun SubscriptionPlansScreen(
 fun CurrentSubscriptionCard(
     activeTier: String,
     daysRemaining: Long,
-    expiresAt: Long
+    expiresAt: Long,
+    usageStats: PlanUsageStats? = null
 ) {
     val isExpired = activeTier == "EXPIRED"
     val containerGradient = when {
@@ -227,7 +233,7 @@ fun CurrentSubscriptionCard(
                 .background(brush = Brush.horizontalGradient(colors = containerGradient))
                 .padding(20.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -304,7 +310,205 @@ fun CurrentSubscriptionCard(
                         }
                     }
                 }
+
+                // Seccion de Consumo del Plan
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PieChart,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Consumo del Plan Activo",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    if (usageStats == null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Cargando consumo...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else if (usageStats.isError) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+                        ) {
+                            Text(
+                                text = "No se pudo cargar el consumo: ${usageStats.errorMessage}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    } else {
+                        ResourceUsageBar(
+                            usage = usageStats.clientUsage,
+                            icon = Icons.Default.People
+                        )
+                        ResourceUsageBar(
+                            usage = usageStats.appointmentUsage,
+                            icon = Icons.Default.Event
+                        )
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun ResourceUsageBar(
+    usage: ResourceUsage,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    val isUnlimited = usage.isUnlimited
+    val limit = usage.limit
+    val current = usage.current
+
+    val isFull = !isUnlimited && limit != null && current >= limit
+    val isNear = !isUnlimited && limit != null && current >= (limit * 0.85)
+
+    val percentage = if (!isUnlimited && limit != null && limit > 0) {
+        ((current.toFloat() / limit.toFloat()) * 100).roundToInt()
+    } else 0
+
+    val barColor = when {
+        isFull -> MaterialTheme.colorScheme.error
+        isNear -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(6.dp).size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = usage.resourceName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (isUnlimited) {
+                            Text(
+                                text = "Sin límites de registro en tu plan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (limit != null) {
+                            val remaining = (limit - current).coerceAtLeast(0)
+                            Text(
+                                text = if (remaining == 0) "Límite alcanzado" else "Te quedan $remaining disponibles",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (remaining == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (isUnlimited) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "$current",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "• Ilimitado",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = barColor.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = "$current / $limit ($percentage%)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = barColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+            }
+
+            val ratio = if (isUnlimited) 1f
+            else if (limit == null || limit <= 0) 0f
+            else (current.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
+
+            LinearProgressIndicator(
+                progress = { ratio },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(CircleShape),
+                color = if (isUnlimited) MaterialTheme.colorScheme.primary else barColor,
+                trackColor = if (isUnlimited) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else barColor.copy(alpha = 0.15f)
+            )
         }
     }
 }
@@ -553,7 +757,7 @@ fun PlanCard(
                         plan.features.filterNot { feature ->
                             val lower = feature.lowercase()
                             (lower.contains("paciente") || lower.contains("cliente") || lower.contains("turno") || lower.contains("movimiento")) &&
-                            (lower.contains("hasta") || lower.contains("ilimitado"))
+                                    (lower.contains("hasta") || lower.contains("ilimitado"))
                         }
                     }
 
