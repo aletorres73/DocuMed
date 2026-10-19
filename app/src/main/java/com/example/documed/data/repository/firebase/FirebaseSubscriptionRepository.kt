@@ -5,6 +5,7 @@ import com.example.documed.data.remote.dto.SubscriptionConfigDto
 import com.example.documed.domain.model.PaymentRequest
 import com.example.documed.domain.model.SubscriptionConfig
 import com.example.documed.domain.repository.SubscriptionRepository
+import com.example.documed.util.AppLogger
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
@@ -21,23 +22,30 @@ class FirebaseSubscriptionRepository @Inject constructor(
 
     override fun getSubscriptionConfig(): Flow<SubscriptionConfig> = callbackFlow {
         val docRef = firestore.collection("appConfig")
-            .document("documed")
+            .document("android")
             .collection("subscription_config")
             .document("current")
 
         val registration = docRef.addSnapshotListener { snapshot, error ->
             if (error != null) {
-                // In case of error, emit fallback config
+                AppLogger.w("SubscriptionRepo", "Error listening to config at ${docRef.path}: ${error.localizedMessage}")
                 trySend(SubscriptionConfigDto().toDomain())
                 return@addSnapshotListener
             }
-            val configDto = snapshot?.toObject(SubscriptionConfigDto::class.java)
-            if (configDto != null) {
-                trySend(configDto.toDomain())
+
+            if (snapshot != null && snapshot.exists() && snapshot.data != null) {
+                val configDto = SubscriptionConfigDto.fromMap(snapshot.data)
+                if (configDto.plans.isNotEmpty()) {
+                    AppLogger.i("SubscriptionRepo", "Config loaded successfully from ${docRef.path}")
+                    trySend(configDto.toDomain())
+                } else {
+                    trySend(SubscriptionConfigDto().toDomain())
+                }
             } else {
                 trySend(SubscriptionConfigDto().toDomain())
             }
         }
+
         awaitClose { registration.remove() }
     }
 

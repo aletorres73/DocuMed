@@ -3,6 +3,7 @@ package com.example.documed.domain.model
 data class SubscriptionPlan(
     val id: String = "pro",
     val name: String = "Profesional",
+    val enable: Boolean = true,
     val priceArs: Double = 15000.0,
     val priceAnnualArs: Double = 150000.0,
     val maxClients: Int = 500,
