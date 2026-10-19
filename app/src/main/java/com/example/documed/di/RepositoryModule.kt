@@ -71,4 +71,10 @@ abstract class RepositoryModule {
     abstract fun bindSubscriptionRepository(
         impl: FirebaseSubscriptionRepository
     ): SubscriptionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAppUpdateRepository(
+        impl: FirebaseAppUpdateRepository
+    ): AppUpdateRepository
 }

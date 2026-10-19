@@ -27,6 +27,10 @@ import com.example.documed.ui.screens.profile.ProfileScreen
 import com.example.documed.ui.screens.profile.ProfileViewModel
 import com.example.documed.ui.screens.profile.SubscriptionPlansScreen
 import com.example.documed.ui.screens.profile.SubscriptionViewModel
+import com.example.documed.ui.screens.update.AppUpdateDialog
+import com.example.documed.ui.screens.update.AppUpdateViewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun AppNavigation(
@@ -39,8 +43,18 @@ fun AppNavigation(
     appointmentViewModel: AppointmentViewModel = hiltViewModel(),
     accountViewModel: AccountViewModel = hiltViewModel(),
     profileViewModel: ProfileViewModel = hiltViewModel(),
-    subscriptionViewModel: SubscriptionViewModel = hiltViewModel()
+    subscriptionViewModel: SubscriptionViewModel = hiltViewModel(),
+    appUpdateViewModel: AppUpdateViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
+    val updateUiState by appUpdateViewModel.uiState.collectAsState()
+
+    AppUpdateDialog(
+        uiState = updateUiState,
+        onStartDownload = { appUpdateViewModel.startDownload(context) },
+        onDismiss = { appUpdateViewModel.dismissDialog() },
+        onClearError = { appUpdateViewModel.clearError() }
+    )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
