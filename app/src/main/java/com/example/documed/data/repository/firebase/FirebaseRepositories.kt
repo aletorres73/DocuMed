@@ -115,7 +115,7 @@ class FirebaseAuthRepository @Inject constructor(
                 uid = uid,
                 email = email,
                 isNewUser = true,
-                subscriptionExpiresAt = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000,
+                subscriptionExpiresAt = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000,
                 isEmailVerified = firebaseUser.isEmailVerified,
                 activePlanTier = "",
                 appType = "documed"

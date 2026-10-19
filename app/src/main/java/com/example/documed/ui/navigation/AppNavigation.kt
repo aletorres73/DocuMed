@@ -215,13 +215,7 @@ fun AppNavigation(
                     onNavigateToAppointments = { navController.navigate(NavRoutes.AppointmentList.route) },
                     onNavigateToNewAppointment = { navController.navigate(NavRoutes.AppointmentForm.createRoute()) },
                     onNavigateToPayments = { navController.navigate(NavRoutes.PaymentList.route) },
-                    onNavigateToNewPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) },
-                    onLogout = {
-                        authViewModel.logout()
-                        navController.navigate(NavRoutes.Login.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    }
+                    onNavigateToNewPayment = { navController.navigate(NavRoutes.PaymentForm.createRoute()) }
                 )
             }
 
