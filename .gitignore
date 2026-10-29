@@ -16,3 +16,4 @@ local.properties
 .context
 .idea
 *.artifacts
+repomix*
