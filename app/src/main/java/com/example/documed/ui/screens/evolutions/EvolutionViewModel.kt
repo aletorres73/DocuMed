@@ -39,8 +39,43 @@ class EvolutionViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
+    val hasMore: StateFlow<Boolean> = currentClientId
+        .filter { it.isNotEmpty() }
+        .flatMapLatest { cid ->
+            authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+                val tenantId = tenant?.tenantId ?: ""
+                if (tenantId.isNotEmpty()) evolutionRepository.hasMoreEvolutions(tenantId, cid) else flowOf(false)
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
+    val isLoadingMore: StateFlow<Boolean> = currentClientId
+        .filter { it.isNotEmpty() }
+        .flatMapLatest { cid ->
+            authRepository.observeCurrentTenant().flatMapLatest { tenant ->
+                val tenantId = tenant?.tenantId ?: ""
+                if (tenantId.isNotEmpty()) evolutionRepository.isLoadingMoreEvolutions(tenantId, cid) else flowOf(false)
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
+        )
+
     fun loadForClient(clientId: String) {
         currentClientId.value = clientId
+    }
+
+    fun loadMore() {
+        val cid = currentClientId.value
+        if (cid.isEmpty()) return
+        viewModelScope.launch {
+            val tenantId = authRepository.getCurrentTenant().getOrNull()?.tenantId ?: return@launch
+            evolutionRepository.loadMoreEvolutions(tenantId, cid)
+        }
     }
 
     fun addEvolution(

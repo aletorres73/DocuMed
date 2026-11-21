@@ -156,6 +156,13 @@ fun AccountLedgerScreen(
             }
         }
 
+        val pageSize = 15
+        var visibleCount by remember(clientId, selectedFilterTab) { mutableIntStateOf(pageSize) }
+        val pagedMovements = remember(displayMovements, visibleCount) {
+            displayMovements.take(visibleCount)
+        }
+        val hasMoreMovements = displayMovements.size > visibleCount
+
         val headerBg = when {
             state.currentBalance > 0 -> MaterialTheme.colorScheme.errorContainer
             state.currentBalance < 0 -> Color(0xFFE8F5E9)
@@ -332,7 +339,7 @@ fun AccountLedgerScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(displayMovements) { mov ->
+                    items(pagedMovements) { mov ->
                         val associatedPayments = if (mov.type == MovementType.CHARGE) {
                             val cleanChargeConcept = mov.concept.trim().lowercase()
                             allPayments.filter { pay ->
@@ -349,6 +356,24 @@ fun AccountLedgerScreen(
                             onDelete = { deletingMovement = mov },
                             onPayCharge = { amount, concept, chargeId -> onNavigateToNewPayment(clientId, amount, concept, chargeId) }
                         )
+                    }
+
+                    if (hasMoreMovements) {
+                        item {
+                            LaunchedEffect(visibleCount, displayMovements.size) {
+                                visibleCount += pageSize
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                TextButton(onClick = { visibleCount += pageSize }) {
+                                    Text("Cargar más (${displayMovements.size - pagedMovements.size} restantes)")
+                                }
+                            }
+                        }
                     }
                 }
             }

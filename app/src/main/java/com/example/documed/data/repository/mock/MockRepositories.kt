@@ -202,7 +202,8 @@ class MockEvolutionRepository @Inject constructor() : EvolutionRepository {
         clientId: String,
         evolutionId: String
     ): Result<Evolution?> {
-        TODO("Not yet implemented")
+        val evo = evolutionsMap.value[clientId]?.find { it.evolutionId == evolutionId }
+        return Result.success(evo)
     }
 
     override suspend fun addEvolution(tenantId: String, clientId: String, evolution: Evolution): Result<String> {
@@ -221,7 +222,15 @@ class MockEvolutionRepository @Inject constructor() : EvolutionRepository {
         clientId: String,
         evolution: Evolution
     ): Result<Unit> {
-        TODO("Not yet implemented")
+        val currentMap = evolutionsMap.value.toMutableMap()
+        val clientEvos = (currentMap[clientId] ?: emptyList()).toMutableList()
+        val idx = clientEvos.indexOfFirst { it.evolutionId == evolution.evolutionId }
+        if (idx >= 0) {
+            clientEvos[idx] = evolution
+            currentMap[clientId] = clientEvos
+            evolutionsMap.value = currentMap
+        }
+        return Result.success(Unit)
     }
 
     override suspend fun deleteEvolution(
@@ -229,7 +238,11 @@ class MockEvolutionRepository @Inject constructor() : EvolutionRepository {
         clientId: String,
         evolutionId: String
     ): Result<Unit> {
-        TODO("Not yet implemented")
+        val currentMap = evolutionsMap.value.toMutableMap()
+        val clientEvos = (currentMap[clientId] ?: emptyList()).filterNot { it.evolutionId == evolutionId }
+        currentMap[clientId] = clientEvos
+        evolutionsMap.value = currentMap
+        return Result.success(Unit)
     }
 }
 

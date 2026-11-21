@@ -65,6 +65,7 @@ fun AppNavigation(
 
     // Global Auth Guard: Redirect based on authentication state
     LaunchedEffect(isLoggedIn, currentRoute) {
+        if (currentRoute == null) return@LaunchedEffect
         when (isLoggedIn) {
             true -> {
                 if (currentRoute == NavRoutes.Login.route) {

@@ -53,6 +53,8 @@ fun EvolutionListScreen(
     onBack: () -> Unit
 ) {
     val evolutions by evolutionViewModel.evolutions.collectAsState()
+    val hasMore by evolutionViewModel.hasMore.collectAsState()
+    val isLoadingMore by evolutionViewModel.isLoadingMore.collectAsState()
     val dict by clientViewModel.dictionary.collectAsState()
 
     LaunchedEffect(clientId) {
@@ -214,6 +216,33 @@ fun EvolutionListScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hasMore || isLoadingMore) {
+                    item {
+                        LaunchedEffect(evolutions.size, hasMore) {
+                            if (hasMore && !isLoadingMore) {
+                                evolutionViewModel.loadMore()
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isLoadingMore) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 2.5.dp
+                                )
+                            } else {
+                                TextButton(onClick = { evolutionViewModel.loadMore() }) {
+                                    Text("Cargar más")
                                 }
                             }
                         }
