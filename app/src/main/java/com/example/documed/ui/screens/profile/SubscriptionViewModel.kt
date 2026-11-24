@@ -151,4 +151,38 @@ class SubscriptionViewModel @Inject constructor(
         _uploadMessage.value = null
         _uploadError.value = null
     }
+
+    private val _isCreatingCheckout = MutableStateFlow(false)
+    val isCreatingCheckout: StateFlow<Boolean> = _isCreatingCheckout.asStateFlow()
+
+    /** URL de Checkout Pro a abrir (un solo consumo). */
+    private val _checkoutUrl = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val checkoutUrl: SharedFlow<String> = _checkoutUrl.asSharedFlow()
+
+    private var awaitingMercadoPagoReturn = false
+
+    fun startMercadoPagoCheckout(planTier: String, billingCycle: String) {
+        if (_isCreatingCheckout.value) return
+        viewModelScope.launch {
+            _isCreatingCheckout.value = true
+            _uploadError.value = null
+            subscriptionRepository.createMercadoPagoCheckout(planTier, billingCycle)
+                .onSuccess { url ->
+                    awaitingMercadoPagoReturn = true
+                    _checkoutUrl.emit(url)
+                    analyticsService.logEvent("mp_checkout_started", mapOf("tier" to planTier, "cycle" to billingCycle))
+                }
+                .onFailure { e ->
+                    _uploadError.value = "No se pudo iniciar el pago con Mercado Pago: ${e.localizedMessage}"
+                }
+            _isCreatingCheckout.value = false
+        }
+    }
+
+    /** Llamar cuando la pantalla vuelve a primer plano tras el Checkout. */
+    fun onReturnedFromCheckout() {
+        if (!awaitingMercadoPagoReturn) return
+        awaitingMercadoPagoReturn = false
+        _uploadMessage.value = "Si completaste el pago, tu plan se activará automáticamente en unos segundos."
+    }
 }

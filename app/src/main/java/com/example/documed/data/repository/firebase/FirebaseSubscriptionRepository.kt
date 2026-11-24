@@ -10,6 +10,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
+import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -21,6 +22,7 @@ import javax.inject.Singleton
 @Singleton
 class FirebaseSubscriptionRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
+    private val functions: FirebaseFunctions,
     auth: FirebaseAuth
 ) : SubscriptionRepository {
 
@@ -139,6 +141,23 @@ class FirebaseSubscriptionRepository @Inject constructor(
             }
             Result.success(docRef.id)
         } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun createMercadoPagoCheckout(planTier: String, billingCycle: String): Result<String> {
+        return try {
+            val result = functions.getHttpsCallable("createMpPreference")
+                .call(mapOf("planTier" to planTier, "billingCycle" to billingCycle))
+                .await()
+            val initPoint = (result.data as? Map<*, *>)?.get("initPoint") as? String
+            if (initPoint.isNullOrBlank()) {
+                Result.failure(IllegalStateException("Mercado Pago no devolvió un link de pago."))
+            } else {
+                Result.success(initPoint)
+            }
+        } catch (e: Exception) {
+            AppLogger.w("SubscriptionRepo", "Error creando checkout MP: ${e.localizedMessage}")
             Result.failure(e)
         }
     }

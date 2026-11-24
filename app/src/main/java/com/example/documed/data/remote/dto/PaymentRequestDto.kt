@@ -1,5 +1,6 @@
 package com.example.documed.data.remote.dto
 
+import com.example.documed.domain.model.PaymentMethod
 import com.example.documed.domain.model.PaymentRequest
 import com.example.documed.domain.model.PaymentRequestStatus
 
@@ -13,7 +14,8 @@ data class PaymentRequestDto(
     val reason: String = "",
     val paymentId: Long = 0L,
     val planTier: String = "PRO",
-    val billingCycle: String = "MONTHLY"
+    val billingCycle: String = "MONTHLY",
+    val method: String = PaymentMethod.TRANSFER
 ) {
     fun toDomain(id: String): PaymentRequest {
         return PaymentRequest(
@@ -27,7 +29,8 @@ data class PaymentRequestDto(
             reason = reason,
             paymentId = paymentId,
             planTier = planTier,
-            billingCycle = billingCycle
+            billingCycle = billingCycle,
+            method = method
         )
     }
 
@@ -43,7 +46,8 @@ data class PaymentRequestDto(
                 reason = paymentRequest.reason,
                 paymentId = paymentRequest.paymentId,
                 planTier = paymentRequest.planTier,
-                billingCycle = paymentRequest.billingCycle
+                billingCycle = paymentRequest.billingCycle,
+                method = paymentRequest.method
             )
         }
     }

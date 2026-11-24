@@ -24,5 +24,11 @@ data class PaymentRequest(
     val reason: String = "",
     val paymentId: Long = 0L,
     val planTier: String = "PRO",
-    val billingCycle: String = "MONTHLY"
+    val billingCycle: String = "MONTHLY",
+    val method: String = PaymentMethod.TRANSFER
 )
+
+object PaymentMethod {
+    const val TRANSFER = "TRANSFER"
+    const val MERCADOPAGO = "MERCADOPAGO"
+}

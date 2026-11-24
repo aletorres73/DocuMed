@@ -531,4 +531,9 @@ class MockSubscriptionRepository @Inject constructor() : SubscriptionRepository 
         uid: String,
         paymentRequest: PaymentRequest
     ): Result<String> = Result.success("req_123")
+
+    override suspend fun createMercadoPagoCheckout(
+        planTier: String,
+        billingCycle: String
+    ): Result<String> = Result.success("https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=mock")
 }

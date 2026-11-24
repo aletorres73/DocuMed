@@ -1,10 +1,11 @@
 package com.example.documed.ui.screens.profile
 
+import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -32,12 +33,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.documed.domain.model.*
 import com.example.documed.domain.service.PlanUsageStats
 import com.example.documed.domain.service.ResourceUsage
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.roundToInt
+import androidx.core.net.toUri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,12 +61,38 @@ fun SubscriptionPlansScreen(
     val usageStats by viewModel.usageStats.collectAsState()
 
     val isUploading by viewModel.isUploading.collectAsState()
+    val isCreatingCheckout by viewModel.isCreatingCheckout.collectAsState()
     val uploadMessage by viewModel.uploadMessage.collectAsState()
     val uploadError by viewModel.uploadError.collectAsState()
     val enabledPlans = config.plans.filter { it.enable }
 
     var selectedCycle by remember { mutableStateOf("MONTHLY") } // "MONTHLY" | "ANNUAL"
     var selectedPlanForCheckout by remember { mutableStateOf<SubscriptionPlan?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onReturnedFromCheckout()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.checkoutUrl.collect { url ->
+            selectedPlanForCheckout = null
+            try {
+                CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .build()
+                    .launchUrl(context, url.toUri())
+            } catch (_: Exception) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            }
+        }
+    }
 
     LaunchedEffect(uploadMessage) {
         uploadMessage?.let {
@@ -147,7 +178,7 @@ fun SubscriptionPlansScreen(
             // 4. Historial de Solicitudes de Pago
             if (paymentRequests.isNotEmpty()) {
                 Text(
-                    text = "Historial de Comprobantes",
+                    text = "Historial de Pagos",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -161,14 +192,21 @@ fun SubscriptionPlansScreen(
         }
     }
 
-    // Modal de Checkout / Transferencia
+    // Modal de Checkout (Mercado Pago + Transferencia)
     selectedPlanForCheckout?.let { plan ->
         CheckoutModal(
             plan = plan,
             billingCycle = selectedCycle,
             paymentInfo = config.paymentInfo,
             isUploading = isUploading,
+            isCreatingCheckout = isCreatingCheckout,
             onDismiss = { selectedPlanForCheckout = null },
+            onPayWithMercadoPago = {
+                viewModel.startMercadoPagoCheckout(
+                    planTier = plan.id,
+                    billingCycle = selectedCycle
+                )
+            },
             onSubmit = { uri, mimeType, amount ->
                 viewModel.submitPaymentReceipt(
                     imageUriString = uri.toString(),
@@ -952,8 +990,14 @@ fun PaymentRequestItem(request: PaymentRequest) {
                 }
             }
 
+            val methodLabel = if (request.method.equals(PaymentMethod.MERCADOPAGO, ignoreCase = true)) {
+                "Mercado Pago"
+            } else {
+                "Transferencia"
+            }
+
             Text(
-                text = "Monto: $${String.format(Locale.getDefault(), "%,.0f", request.amount)} ARS • Fecha: $dateFormatted",
+                text = "Monto: $${String.format(Locale.getDefault(), "%,.0f", request.amount)} ARS • $methodLabel • $dateFormatted",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -982,10 +1026,13 @@ fun CheckoutModal(
     billingCycle: String,
     paymentInfo: PaymentInfo,
     isUploading: Boolean,
+    isCreatingCheckout: Boolean,
     onDismiss: () -> Unit,
+    onPayWithMercadoPago: () -> Unit,
     onSubmit: (Uri, String, Double) -> Unit,
     onCopy: (String, String) -> Unit
 ) {
+    var selectedMethod by remember { mutableStateOf(PaymentMethod.MERCADOPAGO) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var mimeType by remember { mutableStateOf("image/jpeg") }
 
@@ -1003,15 +1050,24 @@ fun CheckoutModal(
     val isAnnual = billingCycle == "ANNUAL"
     val amount = if (isAnnual) plan.priceAnnualArs else plan.priceArs
     val formattedAmount = "$${String.format(Locale.getDefault(), "%,.0f", amount)} ARS"
+    val isBusy = isUploading || isCreatingCheckout
+    val mpBlue = Color(0xFF009EE3)
 
     AlertDialog(
-        onDismissRequest = { if (!isUploading) onDismiss() },
+        onDismissRequest = { if (!isBusy) onDismiss() },
         title = {
-            Text(
-                text = "Transferencia para Plan ${plan.name}",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Activar Plan ${plan.name}",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = "${if (isAnnual) "Suscripción Anual" else "Suscripción Mensual"} • $formattedAmount",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         },
         text = {
             Column(
@@ -1020,111 +1076,208 @@ fun CheckoutModal(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Transfiere el monto exacto de $formattedAmount a la siguiente cuenta y adjunta tu comprobante:",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-
-                // Datos Bancarios
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                // Selector de método de pago
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (paymentInfo.bankName.isNotBlank()) {
-                            Text("Banco: ${paymentInfo.bankName}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (paymentInfo.accountHolder.isNotBlank()) {
-                            Text("Titular: ${paymentInfo.accountHolder}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                        }
+                    FilterChip(
+                        selected = selectedMethod == PaymentMethod.MERCADOPAGO,
+                        onClick = { if (!isBusy) selectedMethod = PaymentMethod.MERCADOPAGO },
+                        label = { Text("Mercado Pago", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.CreditCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = selectedMethod == PaymentMethod.TRANSFER,
+                        onClick = { if (!isBusy) selectedMethod = PaymentMethod.TRANSFER },
+                        label = { Text("Transferencia", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.AccountBalance,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
-                        if (paymentInfo.cbu.isNotBlank()) {
+                if (selectedMethod == PaymentMethod.MERCADOPAGO) {
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = mpBlue.copy(alpha = 0.1f)
+                        ),
+                        border = BorderStroke(1.dp, mpBlue.copy(alpha = 0.35f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("CBU: ${paymentInfo.cbu}", style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { onCopy("CBU", paymentInfo.cbu) }) {
-                                    Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    tint = mpBlue,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Activación automática e inmediata",
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mpBlue
+                                )
+                            }
+                            Text(
+                                text = "Pagá $formattedAmount con dinero en cuenta de Mercado Pago, tarjeta de débito o crédito (pago único, sin débito automático).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Transfiere el monto exacto de $formattedAmount a la siguiente cuenta y adjunta tu comprobante:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+
+                    // Datos Bancarios
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (paymentInfo.bankName.isNotBlank()) {
+                                Text("Banco: ${paymentInfo.bankName}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (paymentInfo.accountHolder.isNotBlank()) {
+                                Text("Titular: ${paymentInfo.accountHolder}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                            }
+
+                            if (paymentInfo.cbu.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("CBU: ${paymentInfo.cbu}", style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { onCopy("CBU", paymentInfo.cbu) }) {
+                                        Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
-                        }
 
-                        if (paymentInfo.alias.isNotBlank()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Alias: ${paymentInfo.alias}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-                                TextButton(onClick = { onCopy("Alias", paymentInfo.alias) }) {
-                                    Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                            if (paymentInfo.alias.isNotBlank()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("Alias: ${paymentInfo.alias}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                    TextButton(onClick = { onCopy("Alias", paymentInfo.alias) }) {
+                                        Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // Adjuntar Comprobante
-                OutlinedButton(
-                    onClick = { launcher.launch("*/*") },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.AttachFile, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (selectedUri != null) "Cambiar Comprobante" else "Adjuntar Comprobante (PDF/JPG)")
-                }
-
-                selectedUri?.let { uri ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Adjuntar Comprobante
+                    OutlinedButton(
+                        onClick = { launcher.launch("*/*") },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(
-                            text = "Archivo seleccionado listo para enviar",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Icon(Icons.Default.AttachFile, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(if (selectedUri != null) "Cambiar Comprobante" else "Adjuntar Comprobante (PDF/JPG)")
+                    }
+
+                    selectedUri?.let {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = "Archivo seleccionado listo para enviar",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    selectedUri?.let { uri ->
-                        onSubmit(uri, mimeType, amount)
-                    }
-                },
-                enabled = selectedUri != null && !isUploading,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                if (isUploading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
+            if (selectedMethod == PaymentMethod.MERCADOPAGO) {
+                Button(
+                    onClick = onPayWithMercadoPago,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = mpBlue,
+                        contentColor = Color.White
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Enviando...")
-                } else {
-                    Text("Enviar Comprobante")
+                ) {
+                    if (isCreatingCheckout) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Abriendo...")
+                    } else {
+                        Text("Pagar con Mercado Pago")
+                    }
+                }
+            } else {
+                Button(
+                    onClick = {
+                        selectedUri?.let { uri ->
+                            onSubmit(uri, mimeType, amount)
+                        }
+                    },
+                    enabled = selectedUri != null && !isBusy,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    if (isUploading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Enviando...")
+                    } else {
+                        Text("Enviar Comprobante")
+                    }
                 }
             }
         },
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
-                enabled = !isUploading
+                enabled = !isBusy
             ) {
                 Text("Cancelar")
             }
