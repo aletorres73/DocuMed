@@ -85,15 +85,44 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun register(email: String, pass: String, businessName: String, category: String, onSuccess: () -> Unit) {
-        if (email.isBlank() || pass.isBlank() || businessName.isBlank()) {
+    fun register(
+        name: String,
+        lastName: String,
+        email: String,
+        pass: String,
+        businessName: String,
+        category: String,
+        onSuccess: () -> Unit
+    ) {
+        val trimmedName = name.trim()
+        val trimmedLastName = lastName.trim()
+        val trimmedEmail = email.trim()
+        val trimmedPass = pass.trim()
+        val trimmedBusinessName = businessName.trim()
+
+        if (trimmedName.isBlank() || trimmedLastName.isBlank()) {
+            _authError.value = "Por favor, ingresa tu nombre y apellido."
+            return
+        }
+        if (trimmedName.length > 100 || trimmedLastName.length > 100) {
+            _authError.value = "El nombre y el apellido no pueden superar los 100 caracteres."
+            return
+        }
+        if (trimmedEmail.isBlank() || trimmedPass.isBlank() || trimmedBusinessName.isBlank()) {
             _authError.value = "Por favor, completa todos los campos."
             return
         }
         viewModelScope.launch {
             _isLoading.value = true
             _authError.value = null
-            val result = authRepository.register(email.trim(), pass.trim(), businessName.trim(), category)
+            val result = authRepository.register(
+                name = trimmedName,
+                lastName = trimmedLastName,
+                email = trimmedEmail,
+                password = trimmedPass,
+                businessName = trimmedBusinessName,
+                category = category
+            )
             _isLoading.value = false
             if (result.isSuccess) {
                 _currentTenant.value = result.getOrNull()

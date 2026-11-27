@@ -6,6 +6,7 @@ import com.example.documed.domain.model.*
 import com.example.documed.domain.repository.*
 import com.example.documed.util.AppLogger
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -152,15 +153,40 @@ class FirebaseAuthRepository @Inject constructor(
         }
     }
 
-    override suspend fun register(email: String, password: String, businessName: String, category: String): Result<Tenant> {
+    override suspend fun register(
+        name: String,
+        lastName: String,
+        email: String,
+        password: String,
+        businessName: String,
+        category: String
+    ): Result<Tenant> {
+        val trimmedName = name.trim()
+        val trimmedLastName = lastName.trim()
+        if (trimmedName.isBlank() || trimmedLastName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Name and last name are required"))
+        }
+        if (trimmedName.length > 100 || trimmedLastName.length > 100) {
+            return Result.failure(IllegalArgumentException("Name and last name must be at most 100 characters"))
+        }
         return try {
             val authResult = auth.createUserWithEmailAndPassword(email, password).await()
             val firebaseUser = authResult.user ?: throw IllegalStateException("User ID null")
             val uid = firebaseUser.uid
 
+            runCatching {
+                firebaseUser.updateProfile(
+                    UserProfileChangeRequest.Builder()
+                        .setDisplayName("$trimmedName $trimmedLastName")
+                        .build()
+                ).await()
+            }
+
             // 1. Create canonical MDC user document in users/{uid}
             val userProfile = User(
                 uid = uid,
+                name = trimmedName,
+                lastName = trimmedLastName,
                 email = email,
                 isNewUser = true,
                 subscriptionExpiresAt = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000,

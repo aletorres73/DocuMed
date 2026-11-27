@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -189,12 +191,20 @@ fun RegisterScreen(
     val authError by viewModel.authError.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
+    var name by remember { mutableStateOf("") }
+    var lastName by remember { mutableStateOf("") }
+    var nameTouched by remember { mutableStateOf(false) }
+    var lastNameTouched by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var isPasswordVisible by remember { mutableStateOf(false) }
     var businessName by remember { mutableStateOf("") }
 
-    val isFormValid = businessName.isNotBlank() && email.isNotBlank() && password.isNotBlank()
+    val isFormValid = name.isNotBlank() &&
+        lastName.isNotBlank() &&
+        businessName.isNotBlank() &&
+        email.isNotBlank() &&
+        password.isNotBlank()
 
     Scaffold(
         topBar = {
@@ -225,7 +235,7 @@ fun RegisterScreen(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "Ingresa los datos de tu negocio o centro profesional para comenzar.",
+                text = "Ingresa tus datos personales y los de tu negocio o centro profesional para comenzar.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -256,6 +266,52 @@ fun RegisterScreen(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            val isNameError = nameTouched && name.isBlank()
+            OutlinedTextField(
+                value = name,
+                onValueChange = {
+                    if (it.length <= 100) {
+                        name = it
+                        nameTouched = true
+                        viewModel.clearError()
+                    }
+                },
+                label = { Text("Nombre") },
+                leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                isError = isNameError,
+                supportingText = if (isNameError) {
+                    { Text("El nombre es obligatorio") }
+                } else null,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                enabled = !isLoading
+            )
+
+            val isLastNameError = lastNameTouched && lastName.isBlank()
+            OutlinedTextField(
+                value = lastName,
+                onValueChange = {
+                    if (it.length <= 100) {
+                        lastName = it
+                        lastNameTouched = true
+                        viewModel.clearError()
+                    }
+                },
+                label = { Text("Apellido") },
+                leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                isError = isLastNameError,
+                supportingText = if (isLastNameError) {
+                    { Text("El apellido es obligatorio") }
+                } else null,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                enabled = !isLoading
+            )
 
             OutlinedTextField(
                 value = businessName,
@@ -313,6 +369,8 @@ fun RegisterScreen(
                 onClick = {
                     if (isFormValid) {
                         viewModel.register(
+                            name = name,
+                            lastName = lastName,
                             email = email,
                             pass = password,
                             businessName = businessName,

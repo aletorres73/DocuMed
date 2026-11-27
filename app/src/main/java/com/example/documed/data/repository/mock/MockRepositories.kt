@@ -39,11 +39,40 @@ class MockAuthRepository @Inject constructor() : AuthRepository {
         return Result.success(tenant)
     }
 
-    override suspend fun register(email: String, password: String, businessName: String, category: String): Result<Tenant> {
+    var lastRegisteredUser: User? = null
+
+    override suspend fun register(
+        name: String,
+        lastName: String,
+        email: String,
+        password: String,
+        businessName: String,
+        category: String
+    ): Result<Tenant> {
+        val trimmedName = name.trim()
+        val trimmedLastName = lastName.trim()
+        if (trimmedName.isBlank() || trimmedLastName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Name and last name are required"))
+        }
+        if (trimmedName.length > 100 || trimmedLastName.length > 100) {
+            return Result.failure(IllegalArgumentException("Name and last name must be at most 100 characters"))
+        }
         _isLoggedIn.value = true
+        val now = System.currentTimeMillis()
+        val ownerId = "owner_$now"
+        lastRegisteredUser = User(
+            uid = ownerId,
+            name = trimmedName,
+            lastName = trimmedLastName,
+            email = email.trim(),
+            isNewUser = true,
+            subscriptionExpiresAt = now + 7L * 24 * 60 * 60 * 1000,
+            activePlanTier = "",
+            appType = "documed"
+        )
         val newTenant = Tenant(
-            tenantId = "tenant_" + System.currentTimeMillis(),
-            ownerId = "owner_" + System.currentTimeMillis(),
+            tenantId = "tenant_$now",
+            ownerId = ownerId,
             businessName = businessName,
             businessCategory = BusinessCategory.fromId(category),
             subscriptionStatus = "trial"
