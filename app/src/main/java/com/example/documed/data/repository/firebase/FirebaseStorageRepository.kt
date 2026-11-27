@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.example.documed.domain.model.EvolutionImage
 import com.example.documed.domain.repository.StorageRepository
+import com.example.documed.util.AppLogger
 import com.google.firebase.storage.FirebaseStorage
 import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
@@ -74,16 +75,7 @@ class FirebaseStorageRepository @Inject constructor(
             )
             Result.success(image)
         } catch (e: StorageException) {
-            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
-                Result.failure(
-                    Exception(
-                        "Error de permisos en Firebase Storage (403): Revisa las Reglas de Seguridad (Security Rules) en Firebase Console para 'tenants/'.",
-                        e
-                    )
-                )
-            } else {
-                Result.failure(e)
-            }
+            Result.failure(mapStorageException(e, "tenants/"))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -115,16 +107,7 @@ class FirebaseStorageRepository @Inject constructor(
 
             Result.success(downloadUrl)
         } catch (e: StorageException) {
-            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
-                Result.failure(
-                    Exception(
-                        "Error de permisos en Firebase Storage (403): Revisa las Reglas de Seguridad (Security Rules) en Firebase Console para 'tenants/'.",
-                        e
-                    )
-                )
-            } else {
-                Result.failure(e)
-            }
+            Result.failure(mapStorageException(e, "tenants/"))
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -174,19 +157,33 @@ class FirebaseStorageRepository @Inject constructor(
             // Retornamos la ruta relativa que espera la Cloud Function
             Result.success(relativePath)
         } catch (e: StorageException) {
-            if (e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403) {
-                Result.failure(
-                    Exception(
-                        "Error de permisos en Firebase Storage (403): El usuario no tiene permiso para subir archivos a la ruta 'receipts/'. Revisa las Reglas de Seguridad (Security Rules) en Firebase Console.",
-                        e
-                    )
-                )
-            } else {
-                Result.failure(e)
-            }
+            Result.failure(mapStorageException(e, "receipts/"))
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun mapStorageException(e: StorageException, pathHint: String): Exception {
+        val causeMessage = e.cause?.localizedMessage
+        AppLogger.e(
+            "StorageRepo",
+            "Error en Firebase Storage ($pathHint): http=${e.httpResultCode}, code=${e.errorCode}, msg=${e.localizedMessage}, cause=$causeMessage",
+            e
+        )
+        val message = when {
+            e.errorCode == StorageException.ERROR_NOT_AUTHORIZED || e.httpResultCode == 403 ->
+                "Error de permisos en Firebase Storage (403) para '$pathHint'. Revisa las Reglas de Seguridad."
+            e.httpResultCode == 402 ->
+                "Servicio de almacenamiento temporalmente bloqueado (HTTP 402: facturación del proyecto)."
+            else -> buildString {
+                append("HTTP ${e.httpResultCode}, código ${e.errorCode}")
+                val detail = causeMessage ?: e.localizedMessage
+                if (!detail.isNullOrBlank()) {
+                    append(": ").append(detail)
+                }
+            }
+        }
+        return Exception(message, e)
     }
 
     override suspend fun deleteEvolutionImage(imageUrl: String): Result<Unit> {

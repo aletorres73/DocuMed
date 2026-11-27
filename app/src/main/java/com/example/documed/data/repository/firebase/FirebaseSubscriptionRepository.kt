@@ -145,6 +145,25 @@ class FirebaseSubscriptionRepository @Inject constructor(
         }
     }
 
+    override suspend fun deletePaymentRequest(uid: String, requestId: String): Result<Unit> {
+        return try {
+            firestore.collection("users").document(uid)
+                .collection("paymentRequests").document(requestId)
+                .delete()
+                .await()
+
+            if (activeUid == uid) {
+                val current = _paymentRequests.value
+                if (current != null) {
+                    _paymentRequests.value = current.filterNot { it.requestId == requestId }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     override suspend fun createMercadoPagoCheckout(planTier: String, billingCycle: String): Result<String> {
         return try {
             val result = functions.getHttpsCallable("createMpPreference")

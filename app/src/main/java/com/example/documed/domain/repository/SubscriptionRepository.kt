@@ -8,6 +8,7 @@ interface SubscriptionRepository {
     fun getSubscriptionConfig(): Flow<SubscriptionConfig>
     fun getPaymentRequests(uid: String): Flow<List<PaymentRequest>>
     suspend fun createPaymentRequest(uid: String, paymentRequest: PaymentRequest): Result<String>
+    suspend fun deletePaymentRequest(uid: String, requestId: String): Result<Unit>
 
     /** Crea una preferencia de Checkout Pro y devuelve la URL (init_point) a abrir. */
     suspend fun createMercadoPagoCheckout(planTier: String, billingCycle: String): Result<String>

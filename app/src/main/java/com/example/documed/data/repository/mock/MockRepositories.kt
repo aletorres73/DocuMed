@@ -532,6 +532,11 @@ class MockSubscriptionRepository @Inject constructor() : SubscriptionRepository 
         paymentRequest: PaymentRequest
     ): Result<String> = Result.success("req_123")
 
+    override suspend fun deletePaymentRequest(
+        uid: String,
+        requestId: String
+    ): Result<Unit> = Result.success(Unit)
+
     override suspend fun createMercadoPagoCheckout(
         planTier: String,
         billingCycle: String

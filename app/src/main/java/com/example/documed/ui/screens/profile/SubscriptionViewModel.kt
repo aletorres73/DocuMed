@@ -110,8 +110,30 @@ class SubscriptionViewModel @Inject constructor(
             _uploadMessage.value = null
 
             val timestamp = System.currentTimeMillis()
+            val isPdf = mimeType.contains("pdf", ignoreCase = true) ||
+                imageUriString.endsWith(".pdf", ignoreCase = true)
+            val ext = if (isPdf) "pdf" else "jpg"
+            val expectedPath = "receipts/$uid/$timestamp.$ext"
 
-            // 1. Subir comprobante a Storage
+            val request = PaymentRequest(
+                requestId = timestamp.toString(),
+                date = timestamp,
+                amount = amount,
+                status = PaymentRequestStatus.PENDIENTE,
+                receiptRef = expectedPath,
+                planTier = planTier,
+                billingCycle = billingCycle
+            )
+
+            // 1. Registrar primero la solicitud en Firestore para evitar condición de carrera con onObjectFinalized
+            val createResult = subscriptionRepository.createPaymentRequest(uid, request)
+            createResult.onFailure { e ->
+                _isUploading.value = false
+                _uploadError.value = "Error registrando solicitud: ${e.localizedMessage}"
+                return@launch
+            }
+
+            // 2. Subir comprobante a Storage
             val uploadResult = storageRepository.uploadPaymentReceipt(
                 uid = uid,
                 timestamp = timestamp,
@@ -119,28 +141,12 @@ class SubscriptionViewModel @Inject constructor(
                 mimeType = mimeType
             )
 
-            uploadResult.onSuccess { relativePath ->
-                // 2. Registrar la solicitud en Firestore
-                val request = PaymentRequest(
-                    requestId = timestamp.toString(),
-                    date = timestamp,
-                    amount = amount,
-                    status = PaymentRequestStatus.PENDIENTE,
-                    receiptRef = relativePath,
-                    planTier = planTier,
-                    billingCycle = billingCycle
-                )
-
-                val createResult = subscriptionRepository.createPaymentRequest(uid, request)
-                createResult.onSuccess {
-                    _isUploading.value = false
-                    _uploadMessage.value = "Comprobante enviado correctamente. Tu pago está en proceso de verificación."
-                    analyticsService.logEvent("payment_receipt_submitted", mapOf("tier" to planTier, "cycle" to billingCycle))
-                }.onFailure { e ->
-                    _isUploading.value = false
-                    _uploadError.value = "Error registrando solicitud: ${e.localizedMessage}"
-                }
+            uploadResult.onSuccess {
+                _isUploading.value = false
+                _uploadMessage.value = "Comprobante enviado correctamente. Tu pago está en proceso de verificación."
+                analyticsService.logEvent("payment_receipt_submitted", mapOf("tier" to planTier, "cycle" to billingCycle))
             }.onFailure { e ->
+                subscriptionRepository.deletePaymentRequest(uid, request.requestId)
                 _isUploading.value = false
                 _uploadError.value = "Error subiendo comprobante: ${e.localizedMessage}"
             }

@@ -1056,9 +1056,15 @@ fun CheckoutModal(
     AlertDialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
         title = {
+            val cleanPlanName = plan.name.trim()
+            val modalTitle = if (cleanPlanName.startsWith("Plan", ignoreCase = true)) {
+                "Activar $cleanPlanName"
+            } else {
+                "Activar Plan $cleanPlanName"
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Activar Plan ${plan.name}",
+                    text = modalTitle,
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -1177,9 +1183,13 @@ fun CheckoutModal(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("CBU: ${paymentInfo.cbu}", style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        text = "CBU: ${paymentInfo.cbu}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                     TextButton(onClick = { onCopy("CBU", paymentInfo.cbu) }) {
-                                        Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                                        Text("Copiar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }
@@ -1190,9 +1200,14 @@ fun CheckoutModal(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text("Alias: ${paymentInfo.alias}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        text = "Alias: ${paymentInfo.alias}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                     TextButton(onClick = { onCopy("Alias", paymentInfo.alias) }) {
-                                        Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                                        Text("Copiar", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                     }
                                 }
                             }
