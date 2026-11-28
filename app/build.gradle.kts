@@ -92,3 +92,41 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+tasks.register<Exec>("publishRelease") {
+    group = "publishing"
+    description =
+        "Compila el APK en release y lo publica en Firebase Storage y Firestore (forzado por defecto; usar -Poptional para opcional)"
+
+    dependsOn("assembleRelease")
+
+    val isOptional = project.hasProperty("optional") &&
+        project.property("optional").toString().lowercase() != "false"
+    val npmCmd = if (System.getProperty("os.name").lowercase().contains("win")) "npm.cmd" else "npm"
+    val npmScript = if (isOptional) "publish:optional" else "publish"
+
+    workingDir(rootProject.file("scripts"))
+    commandLine(npmCmd, "run", npmScript)
+
+    doFirst {
+        val mode = if (isOptional) "OPCIONAL" else "FORZADO"
+        println("Llamando a $npmCmd run $npmScript (modo $mode)...")
+    }
+}
+
+tasks.register<Exec>("publishOptionalRelease") {
+    group = "publishing"
+    description =
+        "Compila el APK en release y lo publica como actualización opcional (sin modificar minSupported)"
+
+    dependsOn("assembleRelease")
+
+    val npmCmd = if (System.getProperty("os.name").lowercase().contains("win")) "npm.cmd" else "npm"
+
+    workingDir(rootProject.file("scripts"))
+    commandLine(npmCmd, "run", "publish:optional")
+
+    doFirst {
+        println("Llamando a $npmCmd run publish:optional (modo OPCIONAL)...")
+    }
+}
